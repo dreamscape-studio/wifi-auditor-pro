@@ -749,6 +749,44 @@ System.out.println("PASS " + name);
         check(refused.error.equals("private-target-only") && refused.hops.isEmpty()
                 && !refused.reached, "traceroute refuses public target");
 
+
+        // Data & trust (v4.8.0)
+        check(DataTrust.classify("scan_history").equals(DataTrust.HISTORY)
+                && DataTrust.classify("latency_history").equals(DataTrust.HISTORY), "trust history keys");
+        check(DataTrust.classify("device_registry").equals(DataTrust.DEVICES)
+                && DataTrust.classify("recon_allowlist").equals(DataTrust.DEVICES), "trust device keys");
+        check(DataTrust.classify("survey_samples").equals(DataTrust.SURVEY)
+                && DataTrust.classify("wireless_baseline").equals(DataTrust.BASELINES)
+                && DataTrust.classify("error_log").equals(DataTrust.LOGS), "trust survey/baseline/log keys");
+        check(DataTrust.classify("pro_mode").equals(DataTrust.SETTINGS)
+                && DataTrust.classify("check_3").equals(DataTrust.SETTINGS)
+                && DataTrust.classify("mystery").equals(DataTrust.OTHER)
+                && DataTrust.classify(null).equals(DataTrust.OTHER), "trust settings/other/null keys");
+        java.util.Map<String,Object> stored = new java.util.HashMap<>();
+        stored.put("scan_history", "abcd"); stored.put("pro_mode", Boolean.TRUE);
+        stored.put("mystery", "xy");
+        java.util.List<DataTrust.CategoryStat> trustStats = DataTrust.summarize(stored);
+        check(trustStats.size() == 3 && DataTrust.totalBytes(trustStats) == 4 + 8 + 2, "trust summary counts and bytes");
+        check(DataTrust.summarize(null).isEmpty()
+                && DataTrust.dashboardText(null, false).contains("No stored data yet"), "trust empty dashboard");
+        check(DataTrust.dashboardText(stored, false).contains("never stored")
+                && DataTrust.dashboardText(stored, true).contains("على جهازك فقط"), "trust local-only guarantee both languages");
+        check(DataTrust.permissions().length == 6
+                && DataTrust.permissionText(false).contains("ACCESS_FINE_LOCATION")
+                && DataTrust.permissionText(true).contains("INTERNET"), "trust permission explanations");
+        check(DataTrust.redact("at 192.168.1.1 mac AA:BB:CC:DD:EE:FF end")
+                .equals("at [ip] mac [mac] end") && DataTrust.redact(null).isEmpty(), "trust redaction ip/mac");
+        String log = "";
+        for (int i = 0; i < 5; i++) log = DataTrust.appendError(log, 1000L + i, "main", "java.lang.Exception", "boom " + i, 3);
+        check(DataTrust.errorLines(log).size() == 3
+                && DataTrust.errorLines(log).get(2).contains("boom 4"), "error log capped to newest");
+        String tricky = DataTrust.appendError("", 42L, "main", "E", "a|b\nc 10.0.0.5", 20);
+        check(DataTrust.errorLines(tricky).size() == 1 && !tricky.contains("10.0.0.5")
+                && DataTrust.errorLogText(tricky, false).contains("a|b"), "error log escapes and redacts");
+        check(DataTrust.errorLogText("", false).contains("No errors recorded")
+                && DataTrust.errorLogText(null, true).contains("لا توجد أخطاء"), "error log empty state both languages");
+        check(DataTrust.appendError(null, 1L, null, null, null, 0).startsWith("1||Error|"), "error log null-safe");
+
         System.out.println("ALL " + passed + " TESTS PASSED");
     }
 }

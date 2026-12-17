@@ -1,8 +1,15 @@
-# WiFi Auditor Pro 4.7.0
+# WiFi Auditor Pro 4.8.0
 
 Professional, offline, defensive Wi-Fi auditing for Android 7.0+.
 
 ## Features
+- Data & trust (v4.8.0, parity stage 19), inside More > Privacy (no new
+  Home card): plain-language dashboard of everything stored on-device
+  by category with approximate sizes, why each of the 6 declared
+  permissions exists (Arabic/English), local-only guarantee, one-tap
+  export of all data (existing backup), local redacted error log
+  (crash entries capped at 20, IPs/MACs stripped, view/clear, never
+  sent), and delete-all-my-data with explicit confirmation.
 - Network tools completeness (v4.7.0, parity stage 19), inside the
   existing Tools admin card (no new Home card): subnet calculator
   (CIDR, /31 and /32 handled), offline IP scope/special-range info

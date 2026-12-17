@@ -157,6 +157,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("wifi_auditor_pro", MODE_PRIVATE);
+        installLocalErrorLog();
         lightTheme = prefs.getBoolean("light_theme", false);
         proMode = prefs.getBoolean("pro_mode", false);
         sortMode = prefs.getInt("sort_mode", 0);
@@ -175,6 +176,33 @@ public class MainActivity extends Activity {
         registerScanReceiver();
         if (hasPermission()) loadResults(t("أحدث نتائج متاحة. اضغط فحص للتحديث.", "Latest available results. Tap Scan to refresh."));
         maybeShowOnboarding();
+    }
+
+
+    private static boolean errorLogInstalled;
+
+    /** Local-only crash log (v4.8.0): records a redacted one-line entry on
+     *  this device only, then hands off to the previous handler. Nothing
+     *  is sent anywhere; the user can view/clear it in More > Privacy. */
+    private void installLocalErrorLog() {
+        if (errorLogInstalled) return;
+        errorLogInstalled = true;
+        final Thread.UncaughtExceptionHandler previous =
+                Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try {
+                String updated = DataTrust.appendError(
+                        prefs.getString("error_log", ""), System.currentTimeMillis(),
+                        thread == null ? "" : thread.getName(),
+                        error == null ? "Error" : error.getClass().getName(),
+                        error == null ? "" : String.valueOf(error.getMessage()),
+                        DataTrust.ERROR_LOG_CAP);
+                prefs.edit().putString("error_log", updated).commit();
+            } catch (Exception ignored) {
+                // Logging must never mask the original crash.
+            }
+            if (previous != null) previous.uncaughtException(thread, error);
+        });
     }
 
     /** First-run onboarding (v4.6.0): three plain steps, permission
@@ -3099,7 +3127,68 @@ public class MainActivity extends Activity {
         addSpace(privacy, 4);
         privacy.addView(text(t("كل حاجة بتتحلل على جهازك. مفيش حساب ومفيش إرسال تلقائي، وكلمة مرور الواي فاي مبتتحفظش. البيانات بتخرج من الجهاز بس لو إنت نسختها أو شاركتها بنفسك.",
                 "Everything is analyzed on your device. No account, no automatic sending, and your Wi-Fi password is never stored. Data leaves the device only if you copy or share it yourself."), 14, MUTED, false));
-        content.addView(privacy);
+        addSpace(privacy, 10);
+        privacy.addView(text(t("إيه المحفوظ على جهازك؟", "What is stored on your device?"), 15, TEXT, true));
+        addSpace(privacy, 4);
+        privacy.addView(text(DataTrust.dashboardText(prefs.getAll(), arabic), 13, MUTED, false));
+        addSpace(privacy, 10);
+        privacy.addView(text(t("ليه التطبيق بيطلب الأذونات دي؟", "Why does the app ask for these permissions?"), 15, TEXT, true));
+        addSpace(privacy, 4);
+        privacy.addView(text(DataTrust.permissionText(arabic), 12, MUTED, false));
+        addSpace(privacy, 12);
+        Button exportData = secondaryButton(t("تصدير كل بياناتي (نسخة احتياطية)", "Export all my data (backup)"));
+        exportData.setOnClickListener(v -> shareBackup());
+        privacy.addView(exportData, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        addSpace(privacy, 8);
+        Button errorLog = secondaryButton(t("سجل الأخطاء المحلي", "Local error log"));
+        errorLog.setOnClickListener(v -> showErrorLog());
+        privacy.addView(errorLog, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        addSpace(privacy, 8);
+        Button deleteData = secondaryButton(t("حذف كل بياناتي من الجهاز", "Delete all my data from this device"));
+        deleteData.setOnClickListener(v -> confirmDeleteAllData());
+        privacy.addView(deleteData, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        content.addView(tagged(privacy, "privacy"));
+    }
+
+
+    /** Local error-log viewer (v4.8.0): view or clear, never sent. */
+    private void showErrorLog() {
+        new AlertDialog.Builder(this)
+                .setTitle(t("سجل الأخطاء المحلي", "Local error log"))
+                .setMessage(DataTrust.errorLogText(prefs.getString("error_log", ""), arabic))
+                .setPositiveButton(t("تمام", "OK"), null)
+                .setNeutralButton(t("مسح السجل", "Clear log"), (d, w) -> {
+                    prefs.edit().remove("error_log").apply();
+                    Toast.makeText(this, t("اتمسح سجل الأخطاء.", "Error log cleared."),
+                            Toast.LENGTH_SHORT).show();
+                    buildShell();
+                })
+                .show();
+    }
+
+    /** Delete-all-data (v4.8.0): explicit confirmation, clears every
+     *  stored preference, then returns the UI to first-run defaults. */
+    private void confirmDeleteAllData() {
+        new AlertDialog.Builder(this)
+                .setTitle(t("حذف كل بياناتي؟", "Delete all my data?"))
+                .setMessage(t("هيتمسح كل اللي التطبيق حافظه على الجهاز: الإعدادات، سجل الفحص، الأجهزة المعروفة، مسح التغطية، خطوط الأساس وسجل الأخطاء. مش هتقدر ترجعها إلا لو عندك نسخة احتياطية صدّرتها قبل كده.",
+                        "Everything the app stored on this device will be deleted: settings, scan history, known devices, coverage survey, baselines and the error log. This cannot be undone unless you exported a backup first."))
+                .setPositiveButton(t("احذف الكل", "Delete everything"), (d, w) -> {
+                    prefs.edit().clear().apply();
+                    proMode = false;
+                    lightTheme = false;
+                    sortMode = 0;
+                    reconResult = null;
+                    applyPalette();
+                    buildShell();
+                    Toast.makeText(this, t("اتمسحت كل بياناتك من الجهاز.", "All your data was deleted from this device."),
+                            Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton(t("إلغاء", "Cancel"), null)
+                .show();
     }
 
     private void showSurveyTab() {

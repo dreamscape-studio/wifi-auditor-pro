@@ -5,6 +5,24 @@ keep developing, improving and fixing continuously. A daily improvement run
 reviews the app, ships one meaningful verified improvement or fix when ready,
 and stays silent when there is nothing real to deliver.
 
+## 4.8.0 — 2026-12-17
+- DATA & TRUST (parity stage 19), integrated into the existing More >
+  Privacy card per the UX rule (no new crowded Home card; 52dp buttons,
+  plain Arabic/English, empty states): on-device data dashboard by
+  category (settings/history/devices/survey/baselines/logs/other —
+  unknown keys shown, never hidden) with key counts and approximate
+  bytes, explanation for each of the 6 manifest permissions,
+  local-only guarantee, export-all-data via the existing backup,
+  local error log (uncaught-exception handler stores a redacted
+  one-line entry, cap 20, IPs/MACs stripped, view/clear in-app, never
+  sent), and delete-all-my-data with explicit confirmation returning
+  the UI to defaults. `DataTrust.java` (pure logic).
+- Untouched 4.7.0 backup: `backups/source-4.7.0-untouched.zip`.
+- 249/249 core tests passed (13 new); release signed (v2/v3, same key)
+  and zipaligned. Release APK 287,851 bytes, SHA-256 65d4083de4f4982b6a82977cbd85949e41a620be82fa7660883c4419859fd588.
+  Debug APK 283,755 bytes, SHA-256 6a34dc9a02a9f5835941f0198eca2eb03d0ea319499b286eebb236642e95689a.
+  NOT RUN: real-phone crash-log capture / delete-all check.
+
 ## 4.7.0 — 2026-12-17
 - NETWORK TOOLS COMPLETENESS (parity stage 19), integrated into the
   existing admin-tools card in Tools per the UX rule (no new crowded

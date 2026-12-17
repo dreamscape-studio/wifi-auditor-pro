@@ -1,10 +1,28 @@
 # WiFi Auditor Pro — Acceptance Report
 
-Date: 2026-12-17. Version: 4.7.0 (versionCode 470).
+Date: 2026-12-17. Version: 4.8.0 (versionCode 480).
 Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
 Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
 (729,007 bytes, SHA-256
 f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.8.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 249/249 core tests (13 new: key classification for every
+  category incl. unknown/null, summary counts/bytes, empty dashboard,
+  local-only guarantee in both languages, 6 permission explanations,
+  IP/MAC redaction, error-log cap/escape/redact/empty/null-safety);
+  release+debug signed v2/v3 same key (cert SHA-256 9a32b066...ca0),
+  zipalign verified for both. Release 287,851 bytes SHA-256 65d4083de4f4982b6a82977cbd85949e41a620be82fa7660883c4419859fd588;
+  debug 283,755 bytes SHA-256 6a34dc9a02a9f5835941f0198eca2eb03d0ea319499b286eebb236642e95689a.
+  Untouched 4.7.0 backup: `backups/source-4.7.0-untouched.zip`.
+- FAILED: none in the final build. (First test compile failed on a
+  duplicate local variable name in CoreTest; renamed, no production
+  change.)
+- NOT RUN: real-phone crash capture into the local log, delete-all
+  flow, and visual check of the expanded Privacy card.
+- NOT IMPLEMENTED (honest scope): scheduled/background monitoring and
+  notifications (parity stage 18) remain next; error log records
+  uncaught exceptions only, not handled errors.
 
 ## v4.7.0 stage — PASSED / FAILED / NOT RUN
 - PASSED: 236/236 core tests (18 new: subnet /24 fields, /31, /32,
