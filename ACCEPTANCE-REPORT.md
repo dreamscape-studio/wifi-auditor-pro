@@ -1,10 +1,26 @@
 # WiFi Auditor Pro — Acceptance Report
 
-Date: 2026-12-17. Version: 4.5.0 (versionCode 450).
+Date: 2026-12-17. Version: 4.6.0 (versionCode 460).
 Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
 Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
 (729,007 bytes, SHA-256
 f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.6.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 218/218 core tests (14 new: verdict no-data/good/attention/
+  risk x2, plain Arabic verdict, top-action scan-only, top-3 cap +
+  priority, calm fill steps, action text/null-safety, bottom-nav order,
+  Tools sub-tab highlight, Simple/Pro disclosure, touch-target floor +
+  tab clamp; screen-directory tests updated for the new tab ids);
+  release+debug signed v2/v3 same key (cert SHA-256 9a32b066...ca0),
+  zipalign verified. Release 279,659 bytes SHA-256 ca3d5e041d26c8624702b14ab34e23bfff9166a77e4a902f6a47e24c72eb2b94;
+  debug 271,467 bytes SHA-256 f4b010e0cf81b17661c5e50ef38e5b6a7d7089f542bb744af7a3fdf5f098043a.
+- FAILED: none. (Two pre-existing screen-directory tests initially
+  failed against the new tab ids and were updated to the new mapping;
+  no production behavior was changed to pass them.)
+- NOT RUN: real-phone visual check of the redesigned Home/navigation,
+  TalkBack walkthrough, font-scaling extremes. Next UX iteration
+  should use Nero's phone feedback before parity stages resume.
 
 ## v4.5.0 stage — PASSED / FAILED / NOT RUN
 - PASSED: 204/204 core tests (12 new: band span grouping, channel centre

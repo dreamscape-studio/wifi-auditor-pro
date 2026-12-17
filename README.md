@@ -1,8 +1,14 @@
-# WiFi Auditor Pro 4.5.0
+# WiFi Auditor Pro 4.6.0
 
 Professional, offline, defensive Wi-Fi auditing for Android 7.0+.
 
 ## Features
+- UI/UX redesign (v4.6.0, roadmap stage 1): dashboard-first Home with one
+  primary scan action, plain-language verdict and top 3 steps; bottom
+  navigation Home/Devices/Analyze/Tools/More; Simple vs Pro mode with
+  progressive disclosure everywhere (network list, exports and advanced
+  analysis hidden until expanded or Pro); first-run onboarding with
+  permission education; navy/cyan/gold design system. See `docs/UI-UX.md`.
 - Channel & coverage visuals (v4.5.0): per-band spectrum graph, least-loaded channel advice, coverage heatmap grid of surveyed places, AP-placement advice
 - Device fingerprint database (v4.4.0): inferred device type with evidence + confidence, known-device registry with new-device alerts and user naming
 - Active-testing depth (v4.3.0): LAN-visible exposure ranking, segmentation assessment, DNS manipulation indicators incl. NXDOMAIN probe (configured resolver only)
@@ -34,8 +40,8 @@ Requires Android SDK platform 34/build-tools 34.0.0 and JDK 17.
 ./build.sh
 ```
 
-Output: `dist/WiFiAuditorPro-4.5.0.apk` (release) and
-`dist/WiFiAuditorPro-4.5.0-debug.apk` (debuggable, debug key; does not
+Output: `dist/WiFiAuditorPro-4.6.0.apk` (release) and
+`dist/WiFiAuditorPro-4.6.0-debug.apk` (debuggable, debug key; does not
 install over the release build).
 
 Keep the release keystore outside the project, private and backed up; future

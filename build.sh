@@ -31,6 +31,7 @@ javac -encoding UTF-8 -d "$BUILD/test-classes" \
   "$ROOT/src/main/java/com/dreamscape/wifiauditor/ActiveTestingIntel.java" \
   "$ROOT/src/main/java/com/dreamscape/wifiauditor/DeviceFingerprint.java" \
   "$ROOT/src/main/java/com/dreamscape/wifiauditor/ChannelVisuals.java" \
+  "$ROOT/src/main/java/com/dreamscape/wifiauditor/UiModel.java" \
   "$ROOT/src/test/java/com/dreamscape/wifiauditor/CoreTest.java"
 java -cp "$BUILD/test-classes" com.dreamscape.wifiauditor.CoreTest
 
@@ -91,13 +92,13 @@ fi
   --ks-pass "pass:$WIFI_AUDITOR_KEYSTORE_PASSWORD" \
   --key-pass "pass:$WIFI_AUDITOR_KEYSTORE_PASSWORD" \
   --ks-key-alias wifi-auditor-pro \
-  --out "$DIST/WiFiAuditorPro-4.5.0.apk" \
+  --out "$DIST/WiFiAuditorPro-4.6.0.apk" \
   "$BUILD/aligned.apk"
 
-"$BT/apksigner" verify --verbose --print-certs "$DIST/WiFiAuditorPro-4.5.0.apk"
-"$BT/aapt" dump badging "$DIST/WiFiAuditorPro-4.5.0.apk" | head -20
-wc -c "$DIST/WiFiAuditorPro-4.5.0.apk"
-sha256sum "$DIST/WiFiAuditorPro-4.5.0.apk"
+"$BT/apksigner" verify --verbose --print-certs "$DIST/WiFiAuditorPro-4.6.0.apk"
+"$BT/aapt" dump badging "$DIST/WiFiAuditorPro-4.6.0.apk" | head -20
+wc -c "$DIST/WiFiAuditorPro-4.6.0.apk"
+sha256sum "$DIST/WiFiAuditorPro-4.6.0.apk"
 
 # Debug APK (Master Order 4.0 delivery): debuggable, standard debug key.
 # It does NOT install over the release build (different signing key).
@@ -118,7 +119,7 @@ if [[ ! -f "$DEBUG_KEYSTORE" ]]; then
 fi
 "$BT/apksigner" sign --ks "$DEBUG_KEYSTORE" --ks-pass pass:android \
   --key-pass pass:android --ks-key-alias androiddebugkey \
-  --out "$DIST/WiFiAuditorPro-4.5.0-debug.apk" "$BUILD/aligned-debug.apk"
-"$BT/apksigner" verify --verbose "$DIST/WiFiAuditorPro-4.5.0-debug.apk"
-wc -c "$DIST/WiFiAuditorPro-4.5.0-debug.apk"
-sha256sum "$DIST/WiFiAuditorPro-4.5.0-debug.apk"
+  --out "$DIST/WiFiAuditorPro-4.6.0-debug.apk" "$BUILD/aligned-debug.apk"
+"$BT/apksigner" verify --verbose "$DIST/WiFiAuditorPro-4.6.0-debug.apk"
+wc -c "$DIST/WiFiAuditorPro-4.6.0-debug.apk"
+sha256sum "$DIST/WiFiAuditorPro-4.6.0-debug.apk"

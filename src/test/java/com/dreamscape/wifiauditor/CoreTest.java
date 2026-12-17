@@ -334,14 +334,14 @@ System.out.println("PASS " + name);
         java.util.Set<String> screenIds = new java.util.HashSet<>();
         boolean screensValid = true;
         for (ScreenDirectory.Screen sc : ScreenDirectory.SCREENS) {
-            if (!screenIds.add(sc.id) || sc.tab < 0 || sc.tab > 4
+            if (!screenIds.add(sc.id) || sc.tab < 0 || sc.tab > UiModel.TAB_MORE
                     || sc.anchor.isEmpty() || sc.english.isEmpty() || sc.arabic.isEmpty())
                 screensValid = false;
         }
         check(screensValid, "screen ids unique, tabs/anchors valid");
         check(ScreenDirectory.byId("dashboard") != null
-                && ScreenDirectory.byId("tls-analyzer").tab == 1
-                && ScreenDirectory.byId("settings").tab == 4
+                && ScreenDirectory.byId("tls-analyzer").tab == UiModel.TAB_DEVICES
+                && ScreenDirectory.byId("settings").tab == UiModel.TAB_MORE
                 && ScreenDirectory.byId("nope") == null, "screen lookup");
         check(ScreenDirectory.byId("authorized-testing").title(true).length() > 0
                 && ScreenDirectory.byId("authorized-testing").title(false)
@@ -608,6 +608,52 @@ System.out.println("PASS " + name);
                 && cvReport.contains("not a floor plan")
                 && cvReport.contains("not measured airtime"),
                 "channel visuals report honesty limits");
+
+        // ---- UI/UX redesign model (v4.6.0, roadmap stage 1) ----
+        check(UiModel.verdict(0, 0, 0, 0, -1) == UiModel.Verdict.NO_DATA,
+                "ui verdict no data before scan");
+        check(UiModel.verdict(10, 90, 0, 0, 95) == UiModel.Verdict.GOOD,
+                "ui verdict good when clean");
+        check(UiModel.verdict(10, 90, 1, 0, 95) == UiModel.Verdict.ATTENTION,
+                "ui verdict attention when risky networks exist");
+        check(UiModel.verdict(10, 90, 0, 1, 95) == UiModel.Verdict.RISK,
+                "ui verdict risk when suspicious duplicate exists");
+        check(UiModel.verdict(10, 90, 0, 0, 30) == UiModel.Verdict.RISK,
+                "ui verdict risk when connected network is weak");
+        check(UiModel.verdictText(UiModel.Verdict.NO_DATA, true).contains("لسه"),
+                "ui verdict plain arabic no-data text");
+        check(UiModel.topActions(0, 0, 0, 0, 0, -1, 0, false).size() == 1
+                && UiModel.topActions(0, 0, 0, 0, 0, -1, 0, false).get(0).equals("SCAN"),
+                "ui top action before scan is scan only");
+        java.util.List<String> top = UiModel.topActions(12, 3, 1, 2, 1, 40, -80, true);
+        check(top.size() == 3 && top.get(0).equals("VERIFY_AP")
+                && top.get(1).equals("FIX_SECURITY") && top.get(2).equals("DISABLE_WPS"),
+                "ui top actions capped at 3, priority order");
+        java.util.List<String> calm = UiModel.topActions(5, 0, 0, 0, 0, 95, -50, false);
+        check(calm.size() == 3 && calm.get(0).equals("CHECK_DEVICES"),
+                "ui top actions fill with calm next steps");
+        check(UiModel.actionText("CHANGE_CHANNEL", false, 6).contains("6")
+                && UiModel.actionText(null, true, 1).length() > 0,
+                "ui action text channel + null-safe");
+        check(UiModel.tabForNav(0) == UiModel.TAB_HOME
+                && UiModel.tabForNav(1) == UiModel.TAB_DEVICES
+                && UiModel.tabForNav(2) == UiModel.TAB_ANALYZE
+                && UiModel.tabForNav(3) == UiModel.TAB_TOOLS
+                && UiModel.tabForNav(4) == UiModel.TAB_MORE
+                && UiModel.tabForNav(99) == UiModel.TAB_HOME,
+                "ui bottom nav order home/devices/analyze/tools/more");
+        check(UiModel.navIndexForTab(UiModel.TAB_SURVEY) == 3
+                && UiModel.navIndexForTab(UiModel.TAB_PASSWORD) == 3
+                && UiModel.navIndexForTab(UiModel.TAB_HARDEN) == 3
+                && UiModel.navIndexForTab(UiModel.TAB_DEVICES) == 1,
+                "ui tools sub-tabs highlight tools nav");
+        check(!UiModel.detailsVisible(false, false)
+                && UiModel.detailsVisible(false, true)
+                && UiModel.detailsVisible(true, false),
+                "ui progressive disclosure simple vs pro");
+        check(UiModel.touchTargetDp(40) == 48 && UiModel.touchTargetDp(64) == 64
+                && UiModel.clampTab(99) == UiModel.TAB_MORE && UiModel.clampTab(-1) == 0,
+                "ui touch target floor + tab clamp");
 
         System.out.println("ALL " + passed + " TESTS PASSED");
     }

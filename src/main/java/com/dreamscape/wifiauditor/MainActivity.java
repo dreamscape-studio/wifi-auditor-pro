@@ -97,6 +97,7 @@ public class MainActivity extends Activity {
     private static int WARN = Color.rgb(255, 193, 7);
     private static int DANGER = Color.rgb(255, 92, 92);
     private static int GOOD = Color.rgb(46, 213, 115);
+    private static int GOLD = Color.rgb(212, 175, 55);
 
     private SharedPreferences prefs;
     private boolean arabic;
@@ -118,6 +119,9 @@ public class MainActivity extends Activity {
     private int scanToken;
     private int sortMode;
     private boolean lightTheme;
+    private boolean proMode;
+    private boolean homeExpanded;
+    private boolean analyzeExpanded;
     private Bitmap lastQrBitmap;
     private String pendingSurveyLocation;
     private final List<ScanResult> results = new ArrayList<>();
@@ -154,6 +158,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("wifi_auditor_pro", MODE_PRIVATE);
         lightTheme = prefs.getBoolean("light_theme", false);
+        proMode = prefs.getBoolean("pro_mode", false);
         sortMode = prefs.getInt("sort_mode", 0);
         applyPalette();
         if (prefs.contains("arabic")) arabic = prefs.getBoolean("arabic", true);
@@ -163,11 +168,81 @@ public class MainActivity extends Activity {
             currentFilter = savedInstanceState.getInt("filter", 0);
             searchQuery = savedInstanceState.getString("search", "");
         }
-        if (getIntent() != null) currentTab = Math.max(0, Math.min(4, getIntent().getIntExtra("open_tab", currentTab)));
+        currentTab = UiModel.clampTab(currentTab);
+        if (getIntent() != null) currentTab = UiModel.clampTab(getIntent().getIntExtra("open_tab", currentTab));
         wifiManager = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
         buildShell();
         registerScanReceiver();
         if (hasPermission()) loadResults(t("أحدث نتائج متاحة. اضغط فحص للتحديث.", "Latest available results. Tap Scan to refresh."));
+        maybeShowOnboarding();
+    }
+
+    /** First-run onboarding (v4.6.0): three plain steps, permission
+     *  education, and the Simple/Pro choice. Shown once. */
+    private void maybeShowOnboarding() {
+        if (prefs.getBoolean("onboarding_seen", false)) return;
+        prefs.edit().putBoolean("onboarding_seen", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle(t("أهلًا بيك في WiFi Auditor Pro", "Welcome to WiFi Auditor Pro"))
+                .setMessage(t("١) اضغط زر «افحص الآن» الكبير.\n٢) هنقولك النتيجة بكلام بسيط وأهم ٣ خطوات.\n٣) التفاصيل المتقدمة موجودة وقت ما تحتاجها، مش في وشك.\n\nأندرويد بيطلب إذن الموقع الدقيق عشان يسمح بقراءة نتائج فحص الواي فاي؛ التطبيق بيقرأها على جهازك بس ومبيبعتش حاجة لأي مكان.",
+                        "1) Tap the big \u201cScan now\u201d button.\n2) We explain the result in plain words with the top 3 steps.\n3) Advanced detail is there when you want it, not in your face.\n\nAndroid asks for precise-location permission to allow reading Wi-Fi scan results; the app reads them only on your device and sends nothing anywhere."))
+                .setPositiveButton(t("ابدأ بالوضع البسيط", "Start in Simple mode"), (d, w) -> {
+                    proMode = false;
+                    prefs.edit().putBoolean("pro_mode", false).apply();
+                    buildShell();
+                })
+                .setNegativeButton(t("أنا محترف: الوضع الاحترافي", "Pro mode"), (d, w) -> {
+                    proMode = true;
+                    prefs.edit().putBoolean("pro_mode", true).apply();
+                    buildShell();
+                })
+                .show();
+    }
+
+    private void goTab(int tab) {
+        currentTab = UiModel.clampTab(tab);
+        savedScrollY = 0;
+        buildShell();
+    }
+
+    /** Simple/Pro segmented toggle, reused on Home and More. */
+    private LinearLayout modeToggleRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button simple = secondaryButton(t("بسيط", "Simple"));
+        Button pro = secondaryButton(t("احترافي", "Pro"));
+        if (!proMode) {
+            simple.setTextColor(Color.rgb(3, 31, 28));
+            simple.setBackground(rounded(ACCENT, 0, 14));
+            simple.setTypeface(Typeface.DEFAULT_BOLD);
+        } else {
+            pro.setTextColor(Color.rgb(3, 31, 28));
+            pro.setBackground(rounded(GOLD, 0, 14));
+            pro.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        simple.setContentDescription(t("الوضع البسيط: نتيجة واضحة وأهم الخطوات بس",
+                "Simple mode: a clear verdict and only the top steps")
+                + (!proMode ? t("، محدد حاليًا", ", selected") : ""));
+        pro.setContentDescription(t("الوضع الاحترافي: كل التفاصيل والأدوات المتقدمة",
+                "Pro mode: all detail and advanced tools")
+                + (proMode ? t("، محدد حاليًا", ", selected") : ""));
+        simple.setOnClickListener(v -> {
+            if (!proMode) return;
+            proMode = false;
+            prefs.edit().putBoolean("pro_mode", false).apply();
+            buildShell();
+        });
+        pro.setOnClickListener(v -> {
+            if (proMode) return;
+            proMode = true;
+            prefs.edit().putBoolean("pro_mode", true).apply();
+            buildShell();
+        });
+        row.addView(simple, new LinearLayout.LayoutParams(0, dp(UiModel.touchTargetDp(48)), 1));
+        View gap = new View(this);
+        row.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
+        row.addView(pro, new LinearLayout.LayoutParams(0, dp(UiModel.touchTargetDp(48)), 1));
+        return row;
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -204,6 +279,7 @@ public class MainActivity extends Activity {
             WARN = Color.rgb(180, 110, 0);
             DANGER = Color.rgb(190, 35, 45);
             GOOD = Color.rgb(20, 140, 80);
+            GOLD = Color.rgb(140, 100, 0);
         } else {
             BG = Color.rgb(7, 17, 28);
             PANEL = Color.rgb(13, 30, 46);
@@ -215,6 +291,7 @@ public class MainActivity extends Activity {
             WARN = Color.rgb(255, 193, 7);
             DANGER = Color.rgb(255, 92, 92);
             GOOD = Color.rgb(46, 213, 115);
+            GOLD = Color.rgb(212, 175, 55);
         }
     }
 
@@ -250,8 +327,9 @@ public class MainActivity extends Activity {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = text("WiFi Auditor Pro", 24, TEXT, true);
-        TextView subtitle = text(t("أمان دفاعي • دون اتصال • v3.9.0",
-                "Defensive security • Offline • v3.9.0"), 12, MUTED, false);
+        TextView subtitle = text(t("أمان دفاعي • دون اتصال • v4.6.0 • ",
+                "Defensive security • Offline • v4.6.0 • ")
+                + (proMode ? t("احترافي", "Pro") : t("بسيط", "Simple")), 12, MUTED, false);
         titles.addView(title);
         titles.addView(subtitle);
         header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -305,18 +383,19 @@ public class MainActivity extends Activity {
         navLp.setMargins(dp(12), dp(4), dp(12), dp(12));
         nav.setLayoutParams(navLp);
         String[] labels = {
-                "◉\n" + t("الفحص", "Scan"), "▥\n" + t("التحليل", "Analyze"),
-                "⌖\n" + t("المسح", "Survey"), "⚿\n" + t("كلمة المرور", "Password"),
-                "⛨\n" + t("التحصين", "Harden")
+                "⌂\n" + t("الرئيسية", "Home"), "▦\n" + t("الأجهزة", "Devices"),
+                "▥\n" + t("التحليل", "Analyze"), "⚒\n" + t("الأدوات", "Tools"),
+                "☰\n" + t("المزيد", "More")
         };
+        int selectedNav = UiModel.navIndexForTab(currentTab);
         for (int i = 0; i < labels.length; i++) {
-            final int tab = i;
-            Button b = navButton(labels[i], i == currentTab);
-            b.setContentDescription(labels[i] + (i == currentTab
+            final int tab = UiModel.tabForNav(i);
+            Button b = navButton(labels[i], i == selectedNav);
+            b.setContentDescription(labels[i] + (i == selectedNav
                     ? t("، محدد حاليًا", ", selected") : ""));
             b.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                if (mainScroll != null) savedScrollY = mainScroll.getScrollY();
+                savedScrollY = 0;
                 currentTab = tab;
                 buildShell();
             });
@@ -341,6 +420,8 @@ public class MainActivity extends Activity {
     private View tagged(View v, String anchor) { v.setTag(anchor); return v; }
 
     private void openScreen(ScreenDirectory.Screen screen) {
+        if (screen.tab == UiModel.TAB_ANALYZE) analyzeExpanded = true;
+        if (screen.tab == UiModel.TAB_HOME) homeExpanded = true;
         currentTab = screen.tab;
         savedScrollY = 0;
         pendingAnchor = screen.anchor;
@@ -376,10 +457,13 @@ public class MainActivity extends Activity {
         if (tab == 3) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         content.removeAllViews();
-        if (tab == 0) showScanTab();
-        else if (tab == 1) showAnalyzeTab();
-        else if (tab == 2) showSurveyTab();
-        else if (tab == 3) showPasswordTab();
+        if (tab == UiModel.TAB_HOME) showScanTab();
+        else if (tab == UiModel.TAB_ANALYZE) showAnalyzeTab();
+        else if (tab == UiModel.TAB_SURVEY) showSurveyTab();
+        else if (tab == UiModel.TAB_PASSWORD) showPasswordTab();
+        else if (tab == UiModel.TAB_DEVICES) showDevicesTab();
+        else if (tab == UiModel.TAB_TOOLS) showToolsTab();
+        else if (tab == UiModel.TAB_MORE) showMoreTab();
         else showHardenTab();
         content.setAlpha(0f);
         content.setTranslationY(dp(14));
@@ -497,8 +581,8 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean("permission_explained", true).apply();
             new AlertDialog.Builder(this)
                     .setTitle(t("لماذا يطلب أندرويد الإذن؟", "Why does Android ask for permission?"))
-                    .setMessage(t("أندرويد يربط نتائج فحص الواي فاي بإذن الموقع الدقيق لأن أسماء الشبكات قد تكشف موقعًا تقريبيًا. يقرأ التطبيق النتائج محليًا فقط، ولا يرسلها لأي مكان، ولا يملك إذن إنترنت.",
-                            "Android ties Wi-Fi scan results to precise-location permission because network names can reveal an approximate location. This app reads results locally only, sends them nowhere, and has no Internet permission."))
+                    .setMessage(t("أندرويد يربط نتائج فحص الواي فاي بإذن الموقع الدقيق لأن أسماء الشبكات قد تكشف موقعًا تقريبيًا. يقرأ التطبيق النتائج محليًا فقط ولا يرسلها لأي مكان.",
+                            "Android ties Wi-Fi scan results to precise-location permission because network names can reveal an approximate location. This app reads results locally only and sends them nowhere."))
                     .setPositiveButton(t("متابعة", "Continue"), (d, w) -> requestScanPermission())
                     .setNegativeButton(t("إلغاء", "Cancel"), null)
                     .show();
@@ -520,34 +604,77 @@ public class MainActivity extends Activity {
         if (statusView != null) statusView.setText(value);
     }
 
+    /** Home (v4.6.0 redesign): one primary action, plain-language
+     *  verdict, top 3 actions. The full network list is progressive
+     *  disclosure — expanded by default only in Pro mode. */
     private void showScanTab() {
         LinearLayout hero = card();
-        hero.addView(text(t("افحص شبكتك واعرف ما يجب إصلاحه",
-                "Audit your network and see what to fix"), 21, TEXT, true));
-        addSpace(hero, 6);
-        hero.addView(text(t("يقرأ التطبيق الشبكات الظاهرة فقط ويحلل الحماية والقنوات والإشارة. لا يتصل بأي شبكة ولا يخمّن كلمات مرور. تبقى بيانات الفحص على الجهاز إلا إذا اخترت نسخ تقرير أو مشاركته.",
-                "The app reads advertised networks and analyzes security, channels and signal. It never joins a network or guesses passwords. Scan data stays on this device unless you choose to copy or share a report."), 14, MUTED, false));
+        hero.addView(text(t("شبكتك في لمحة واحدة", "Your network at a glance"), 22, TEXT, true));
+        addSpace(hero, 4);
+        hero.addView(text(t("اضغط فحص، وهنقولك النتيجة بكلام بسيط وأهم الخطوات.",
+                "Tap scan and we explain the result in plain words, with the top steps."), 14, MUTED, false));
         addSpace(hero, 12);
-        Button scan = primaryButton(t("فحص الشبكات الآن", "Scan networks now"));
+        Button scan = primaryButton(t("افحص الآن", "Scan now"));
+        scan.setTextSize(18);
+        scan.setContentDescription(t("افحص الشبكات الظاهرة الآن", "Scan the visible networks now"));
         scan.setOnClickListener(v -> {
             if (!hasPermission()) requestScanPermission();
             else startScan();
         });
-        hero.addView(scan, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)));
+        hero.addView(scan, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(64))));
         addSpace(hero, 8);
         statusView = text(hasPermission()
                 ? t("جاهز للفحص.", "Ready to scan.")
-                : t("اضغط فحص ومنح الإذن الذي يطلبه أندرويد.", "Tap Scan and grant the permission Android requests."), 13, MUTED, false);
+                : t("اضغط فحص واسمح بالإذن اللي أندرويد هيطلبه.", "Tap Scan and grant the permission Android requests."), 13, MUTED, false);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hero.addView(statusView);
-        Button appSettings = secondaryButton(t("إعدادات التطبيق والأذونات", "App settings and permissions"));
-        appSettings.setOnClickListener(v -> openAppSettings());
-        hero.addView(appSettings);
+        addSpace(hero, 10);
+        hero.addView(modeToggleRow());
+        if (!hasPermission()) {
+            addSpace(hero, 8);
+            Button appSettings = secondaryButton(t("إعدادات التطبيق والأذونات", "App settings and permissions"));
+            appSettings.setOnClickListener(v -> openAppSettings());
+            hero.addView(appSettings, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(48))));
+        }
         content.addView(tagged(hero, "wireless"));
 
         summaryBox = new LinearLayout(this);
         summaryBox.setOrientation(LinearLayout.VERTICAL);
         content.addView(summaryBox);
+
+        LinearLayout quick = new LinearLayout(this);
+        quick.setOrientation(LinearLayout.HORIZONTAL);
+        Button devices = secondaryButton(t("الأجهزة المتصلة", "Connected devices"));
+        devices.setOnClickListener(v -> goTab(UiModel.TAB_DEVICES));
+        Button analyze = secondaryButton(t("تحليل القنوات", "Channel analysis"));
+        analyze.setOnClickListener(v -> goTab(UiModel.TAB_ANALYZE));
+        quick.addView(devices, new LinearLayout.LayoutParams(0, dp(UiModel.touchTargetDp(54)), 1));
+        View quickGap = new View(this);
+        quick.addView(quickGap, new LinearLayout.LayoutParams(dp(8), 1));
+        quick.addView(analyze, new LinearLayout.LayoutParams(0, dp(UiModel.touchTargetDp(54)), 1));
+        content.addView(quick);
+        addSpace(content, 12);
+
+        boolean details = UiModel.detailsVisible(proMode, homeExpanded);
+        Button toggle = secondaryButton(details
+                ? t("إخفاء قائمة الشبكات", "Hide the network list")
+                : t("عرض كل الشبكات والتفاصيل", "Show all networks and details")
+                        + (results.isEmpty() ? "" : " (" + results.size() + ")"));
+        toggle.setContentDescription(toggle.getText());
+        toggle.setOnClickListener(v -> {
+            homeExpanded = !details;
+            showTab(UiModel.TAB_HOME);
+        });
+        content.addView(toggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        addSpace(content, 12);
+
+        LinearLayout detailsBox = new LinearLayout(this);
+        detailsBox.setOrientation(LinearLayout.VERTICAL);
+        detailsBox.setVisibility(details ? View.VISIBLE : View.GONE);
+        content.addView(detailsBox);
 
         searchBox = new EditText(this);
         searchBox.setHint(t("ابحث باسم الشبكة أو الشركة أو BSSID", "Search SSID, vendor or BSSID"));
@@ -566,9 +693,9 @@ public class MainActivity extends Activity {
             }
             public void afterTextChanged(Editable s) {}
         });
-        content.addView(searchBox, new LinearLayout.LayoutParams(
+        detailsBox.addView(searchBox, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
-        addSpace(content, 10);
+        addSpace(detailsBox, 10);
 
         HorizontalScrollView h = new HorizontalScrollView(this);
         h.setHorizontalScrollBarEnabled(false);
@@ -607,12 +734,12 @@ public class MainActivity extends Activity {
         sortLp.setMargins(0, 0, dp(8), 0);
         chips.addView(sort, sortLp);
         h.addView(chips);
-        content.addView(h);
-        addSpace(content, 12);
+        detailsBox.addView(h);
+        addSpace(detailsBox, 12);
 
         resultsBox = new LinearLayout(this);
         resultsBox.setOrientation(LinearLayout.VERTICAL);
-        content.addView(resultsBox);
+        detailsBox.addView(resultsBox);
         renderSummary();
         renderResults();
     }
@@ -718,10 +845,25 @@ public class MainActivity extends Activity {
         return DANGER;
     }
 
+    /** Plain-language verdict + top 3 actions (v4.6.0). Export and
+     *  snapshot controls are Pro-mode detail, not first-screen clutter. */
     private void renderSummary() {
         if (summaryBox == null) return;
         summaryBox.removeAllViews();
-        if (results.isEmpty()) return;
+        if (results.isEmpty()) {
+            LinearLayout empty = card();
+            TextView emptyIcon = text("◉", 40, ACCENT, true);
+            emptyIcon.setGravity(Gravity.CENTER);
+            empty.addView(emptyIcon);
+            TextView emptyTitle = text(UiModel.verdictText(UiModel.Verdict.NO_DATA, arabic), 19, TEXT, true);
+            emptyTitle.setGravity(Gravity.CENTER);
+            empty.addView(emptyTitle);
+            TextView emptyHint = text(UiModel.verdictHint(UiModel.Verdict.NO_DATA, arabic), 14, MUTED, false);
+            emptyHint.setGravity(Gravity.CENTER);
+            empty.addView(emptyHint);
+            summaryBox.addView(empty);
+            return;
+        }
         int totalScore = 0, risky = 0, open = 0, wps = 0;
         for (ScanResult r : results) {
             AuditEngine.Result a = AuditEngine.analyze(r.capabilities);
@@ -731,6 +873,19 @@ public class MainActivity extends Activity {
             if (a.wps) wps++;
         }
         int avg = Math.round((float) totalScore / results.size());
+        int suspicious = AdvancedAudit.suspiciousCount(networkInfos());
+        ScanResult connected = connectedResult();
+        int connectedScore = -1;
+        int connectedLevel = 0;
+        if (connected != null) {
+            connectedScore = AuditEngine.analyze(connected.capabilities).score;
+            connectedLevel = connected.level;
+        }
+        UiModel.Verdict verdict = UiModel.verdict(
+                results.size(), avg, risky, suspicious, connectedScore);
+        int verdictColor = verdict == UiModel.Verdict.GOOD ? GOOD
+                : verdict == UiModel.Verdict.RISK ? DANGER : GOLD;
+
         LinearLayout c = card();
         GradientDrawable heroBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
@@ -747,66 +902,124 @@ public class MainActivity extends Activity {
         LinearLayout heroText = new LinearLayout(this);
         heroText.setOrientation(LinearLayout.VERTICAL);
         heroText.setPadding(dp(14), 0, dp(14), 0);
-        heroText.addView(text(t("ملخص البيئة اللاسلكية", "Wireless environment"), 20, TEXT, true));
-        heroText.addView(text(results.size() + " " + t("شبكة", "networks") + " • "
-                + risky + " " + t("تحتاج انتباهًا", "need attention"), 14, MUTED, false));
-        heroText.addView(text(t("مفتوحة", "Open") + ": " + open + " • WPS: " + wps
-                + " • " + t("أفضل قناة", "Best channel") + ": " + best24Channel(), 14, MUTED, false));
-        hero.addView(heroText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        c.addView(hero);
-        addSpace(c, 10);
-        ScanResult connected = connectedResult();
+        TextView verdictView = text(UiModel.verdictText(verdict, arabic), 20, verdictColor, true);
+        verdictView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        heroText.addView(verdictView);
+        heroText.addView(text(UiModel.verdictHint(verdict, arabic), 14, MUTED, false));
+        heroText.addView(text(results.size() + " " + t("شبكة ظاهرة", "visible networks")
+                + (risky > 0 ? " • " + risky + " " + t("تحتاج انتباهًا", "need attention") : ""), 13, MUTED, false));
         if (connected != null) {
             AuditEngine.Result ca = AuditEngine.analyze(connected.capabilities);
-            c.addView(text(t("شبكتك الحالية", "Your current network") + ": " + ssid(connected)
-                    + " • " + ca.security + " • " + ca.score + "/100 ("
-                    + AuditEngine.grade(ca.score, arabic) + ")", 15, scoreColor(ca.score), true));
-            List<String> fixes = AuditEngine.recommendations(ca, arabic);
-            if (!fixes.isEmpty()) c.addView(text(t("أهم إجراء", "Top action") + ": " + fixes.get(0), 14, MUTED, false));
-            addSpace(c, 6);
+            heroText.addView(text(t("شبكتك الحالية", "Your current network") + ": " + ssid(connected)
+                    + " • " + ca.security + " • " + ca.score + "/100", 14, scoreColor(ca.score), true));
         }
+        hero.addView(heroText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        c.addView(hero);
+
+        addSpace(c, 12);
+        c.addView(text(t("أهم الخطوات", "Top steps"), 16, GOLD, true));
+        Map<Integer, Double> load = channelLoad24();
+        double bestLoad = load.containsKey(best24Channel()) ? load.get(best24Channel()) : 0;
+        double worstLoad = 0;
+        for (double v : load.values()) worstLoad = Math.max(worstLoad, v);
+        boolean crowded = worstLoad > 0 && bestLoad < worstLoad * 0.6;
+        List<String> actions = UiModel.topActions(results.size(), risky, open, wps,
+                suspicious, connectedScore, connectedLevel, crowded);
+        for (int i = 0; i < actions.size(); i++) {
+            final String code = actions.get(i);
+            Button step = secondaryButton((i + 1) + ". "
+                    + UiModel.actionText(code, arabic, best24Channel()));
+            step.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            step.setContentDescription(step.getText());
+            step.setOnClickListener(v -> openTopAction(code));
+            LinearLayout.LayoutParams stepLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            stepLp.setMargins(0, dp(6), 0, 0);
+            step.setMinHeight(dp(UiModel.touchTargetDp(54)));
+            c.addView(step, stepLp);
+        }
+
+        if (!proMode) {
+            addSpace(c, 10);
+            Button share = secondaryButton(t("مشاركة تقرير مخفي", "Share redacted report"));
+            share.setOnClickListener(v -> shareText(buildReport(true)));
+            c.addView(share, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+            summaryBox.addView(c);
+            return;
+        }
+
+        addSpace(c, 10);
+        c.addView(text(t("مفتوحة", "Open") + ": " + open + " • WPS: " + wps
+                + " • " + t("أفضل قناة", "Best channel") + ": " + best24Channel(), 14, MUTED, false));
         c.addView(text(t("الدرجة تقدير دفاعي من نوع الحماية وTKIP/WPS، ولا تقيس قوة كلمة المرور الفعلية.",
                 "The score is a defensive estimate from security mode and TKIP/WPS; it does not measure the actual passphrase strength."), 12, MUTED, false));
-        int suspicious = AdvancedAudit.suspiciousCount(networkInfos());
         if (suspicious > 0) {
             c.addView(text("⚠ " + t("تنبيه: توجد أسماء شبكات مكررة بحماية مختلفة/نسخة مفتوحة قد تشير إلى نقطة وصول مشبوهة: ",
                     "Warning: duplicate SSIDs with different security/an open clone may indicate a suspicious access point: ")
                     + suspicious, 14, DANGER, true));
         }
         addSpace(c, 10);
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout exportRow = new LinearLayout(this);
+        exportRow.setOrientation(LinearLayout.HORIZONTAL);
         Button share = secondaryButton(t("مشاركة التقرير", "Share report"));
         share.setOnClickListener(v -> showReportShareOptions());
         Button copy = secondaryButton(t("نسخ التقرير", "Copy report"));
         copy.setOnClickListener(v -> copyText(buildReport(), t("تم نسخ التقرير.", "Report copied.")));
-        actions.addView(share, new LinearLayout.LayoutParams(0, dp(46), 1));
+        exportRow.addView(share, new LinearLayout.LayoutParams(0, dp(46), 1));
         View gap = new View(this);
-        actions.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
-        actions.addView(copy, new LinearLayout.LayoutParams(0, dp(46), 1));
-        c.addView(actions);
+        exportRow.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
+        exportRow.addView(copy, new LinearLayout.LayoutParams(0, dp(46), 1));
+        c.addView(exportRow);
         addSpace(c, 8);
-        LinearLayout actions2 = new LinearLayout(this);
-        actions2.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout exportRow2 = new LinearLayout(this);
+        exportRow2.setOrientation(LinearLayout.HORIZONTAL);
         Button json = secondaryButton("JSON");
         json.setOnClickListener(v -> showExportOptions(true));
         Button csv = secondaryButton("CSV");
         csv.setOnClickListener(v -> showExportOptions(false));
         Button snapshot = secondaryButton(t("حفظ لقطة", "Save snapshot"));
         snapshot.setOnClickListener(v -> saveSnapshot());
-        actions2.addView(json, new LinearLayout.LayoutParams(0, dp(46), 1));
+        exportRow2.addView(json, new LinearLayout.LayoutParams(0, dp(46), 1));
         View gap2 = new View(this);
-        actions2.addView(gap2, new LinearLayout.LayoutParams(dp(8), 1));
-        actions2.addView(csv, new LinearLayout.LayoutParams(0, dp(46), 1));
+        exportRow2.addView(gap2, new LinearLayout.LayoutParams(dp(8), 1));
+        exportRow2.addView(csv, new LinearLayout.LayoutParams(0, dp(46), 1));
         View gap3 = new View(this);
-        actions2.addView(gap3, new LinearLayout.LayoutParams(dp(8), 1));
-        actions2.addView(snapshot, new LinearLayout.LayoutParams(0, dp(46), 1));
-        c.addView(actions2);
+        exportRow2.addView(gap3, new LinearLayout.LayoutParams(dp(8), 1));
+        exportRow2.addView(snapshot, new LinearLayout.LayoutParams(0, dp(46), 1));
+        c.addView(exportRow2);
         addSpace(c, 8);
         Button pdf = secondaryButton(t("مشاركة تقرير PDF مخفي", "Share redacted PDF report"));
         pdf.setOnClickListener(v -> sharePdfReport(true));
         c.addView(pdf);
         summaryBox.addView(c);
+    }
+
+    private void openTopAction(String code) {
+        if (code == null) return;
+        switch (code) {
+            case "CHECK_DEVICES":
+                goTab(UiModel.TAB_DEVICES);
+                break;
+            case "CHANGE_CHANNEL":
+                goTab(UiModel.TAB_ANALYZE);
+                break;
+            case "MOVE_ROUTER":
+                goTab(UiModel.TAB_SURVEY);
+                break;
+            case "TEST_PASSWORD":
+                goTab(UiModel.TAB_PASSWORD);
+                break;
+            case "HARDEN_ROUTER":
+            case "DISABLE_WPS":
+            case "FIX_SECURITY":
+                goTab(UiModel.TAB_HARDEN);
+                break;
+            default:
+                homeExpanded = true;
+                showTab(UiModel.TAB_HOME);
+                break;
+        }
     }
 
     private boolean matchesFilter(ScanResult r) {
@@ -999,19 +1212,43 @@ public class MainActivity extends Activity {
         LinearLayout intro = card();
         intro.addView(text(t("تحليل القنوات والازدحام", "Channel and congestion analysis"), 21, TEXT, true));
         intro.addView(text(results.isEmpty()
-                ? t("افحص أولًا من تبويب الفحص، ثم ارجع هنا.", "Scan first from the Scan tab, then return here.")
+                ? t("افحص الأول من الرئيسية، وبعدين ارجع هنا.", "Scan first from Home, then come back here.")
                 : t("الأرقام تقديرية من قوة إشارات الشبكات المجاورة وتداخل القنوات؛ اختر القناة الأقل ازدحامًا ثم اختبر السرعة في مكانك. القنوات وقدرة الإرسال المسموحة تختلف حسب الدولة، فتحقق من القواعد المحلية وإعداد منطقة الراوتر.",
                     "Values are estimates from neighboring signal strength and channel overlap; choose the least crowded channel, then test speed where you are. Allowed channels and power vary by country—check local rules and router region settings."), 14, MUTED, false));
-        content.addView(screensHubCard());
         content.addView(intro);
+        if (!UiModel.detailsVisible(proMode, analyzeExpanded)) {
+            // Simple mode: verdict-level analysis only, no wall of cards.
+            content.addView(tagged(postureCard(), "dashboard"));
+            if (results.isEmpty()) {
+                Button goScan = primaryButton(t("روح افحص الأول", "Go scan first"));
+                goScan.setOnClickListener(v -> goTab(UiModel.TAB_HOME));
+                content.addView(goScan, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(56))));
+                addSpace(content, 12);
+            } else {
+                content.addView(findingsCard());
+                content.addView(tagged(wirelessIntelCard(), "wireless-intel"));
+                content.addView(tagged(channelVisualsCard(), "channel-visuals"));
+            }
+            Button expand = secondaryButton(t("عرض كل أدوات التحليل المتقدمة",
+                    "Show all advanced analysis tools"));
+            expand.setOnClickListener(v -> { analyzeExpanded = true; showTab(UiModel.TAB_ANALYZE); });
+            content.addView(expand, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(54))));
+            return;
+        }
+        if (!proMode) {
+            Button collapse = secondaryButton(t("إخفاء الأدوات المتقدمة", "Hide advanced tools"));
+            collapse.setOnClickListener(v -> { analyzeExpanded = false; showTab(UiModel.TAB_ANALYZE); });
+            content.addView(collapse, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+            addSpace(content, 12);
+        }
         content.addView(tagged(postureCard(), "dashboard"));
         content.addView(tagged(pentestWorkflowCard(), "pentest-workflow"));
         content.addView(tagged(knowledgeCard(), "knowledge"));
         content.addView(tagged(adminToolsCard(), "admin-tools"));
-        content.addView(tagged(connectionCard(), "connection"));
-        content.addView(tagged(reconCard(), "recon"));
         content.addView(tagged(activeTestingCard(), "active-testing"));
-        content.addView(tagged(deviceFingerprintCard(), "device-fingerprint"));
         if (results.isEmpty()) {
             content.addView(tagged(historyCard(), "history"));
             return;
@@ -1092,8 +1329,8 @@ public class MainActivity extends Activity {
         snap.addView(text(t("مقارنة اللقطات", "Snapshot comparison"), 18, TEXT, true));
         String saved = prefs.getString("snapshot_bssids", "");
         if (saved == null || saved.isEmpty()) {
-            snap.addView(text(t("احفظ لقطة من تبويب الفحص، ثم قارنها بفحص لاحق لمعرفة الشبكات الجديدة والمختفية.",
-                    "Save a snapshot from the Scan tab, then compare it with a later scan to see new and disappeared networks."), 14, MUTED, false));
+            snap.addView(text(t("احفظ لقطة من الرئيسية (الوضع الاحترافي)، ثم قارنها بفحص لاحق لمعرفة الشبكات الجديدة والمختفية.",
+                    "Save a snapshot from Home (Pro mode), then compare it with a later scan to see new and disappeared networks."), 14, MUTED, false));
         } else {
             int[] diff = AdvancedAudit.snapshotDiff(AdvancedAudit.parseBssids(saved), networkInfos());
             snap.addView(text(t("آخر لقطة", "Last snapshot") + ": "
@@ -1540,7 +1777,7 @@ public class MainActivity extends Activity {
                     DeviceFingerprint.encodeRegistry(m.registry)).apply();
             Toast.makeText(this, t("تم الحفظ. أجهزة جديدة: ", "Saved. New devices: ")
                     + m.newKeys.size(), Toast.LENGTH_SHORT).show();
-            showTab(1);
+            showTab(currentTab);
         });
         c.addView(save);
         final EditText renameBox = new EditText(this);
@@ -1573,7 +1810,7 @@ public class MainActivity extends Activity {
                         DeviceFingerprint.encodeRegistry(reg)).apply();
                 Toast.makeText(this, t("تم حفظ الاسم.", "Name saved."),
                         Toast.LENGTH_SHORT).show();
-                showTab(1);
+                showTab(currentTab);
             } else {
                 Toast.makeText(this, t("احفظ الأجهزة كمعروفة أولًا ثم سمّها.",
                         "Save devices as known first, then name them."),
@@ -1680,8 +1917,8 @@ public class MainActivity extends Activity {
         c.addView(text(t("سجل لقطات الفحص", "Scan snapshot history"), 18, TEXT, true));
         String history = prefs.getString("scan_history", "");
         if (history == null || history.trim().isEmpty()) {
-            c.addView(text(t("لا يوجد سجل بعد. احفظ لقطة من تبويب الفحص.",
-                    "No history yet. Save a snapshot from the Scan tab."), 14, MUTED, false));
+            c.addView(text(t("لا يوجد سجل بعد. احفظ لقطة من الرئيسية في الوضع الاحترافي.",
+                    "No history yet. Save a snapshot from Home in Pro mode."), 14, MUTED, false));
         } else {
             for (String line : history.split("\n")) {
                 if (!line.trim().isEmpty()) c.addView(text("• " + line, 13, MUTED, false));
@@ -1690,7 +1927,7 @@ public class MainActivity extends Activity {
             Button clear = secondaryButton(t("مسح السجل", "Clear history"));
             clear.setOnClickListener(v -> {
                 prefs.edit().remove("scan_history").apply();
-                showTab(1);
+                showTab(currentTab);
             });
             c.addView(clear);
         }
@@ -2125,7 +2362,7 @@ public class MainActivity extends Activity {
         cycleProfile.setOnClickListener(v -> {
             int next = (prefs.getInt("recon_profile", 1) + 1) % 3;
             prefs.edit().putInt("recon_profile", next).apply();
-            showTab(1);
+            showTab(currentTab);
         });
         addSpace(c, 6);
         c.addView(cycleProfile);
@@ -2313,7 +2550,7 @@ public class MainActivity extends Activity {
         reconStatus = t("جارٍ اكتشاف الأجهزة…", "Discovering devices…");
         final NetworkRecon.Scanner scanner = new NetworkRecon.Scanner();
         reconScanner = scanner;
-        showTab(1);
+        showTab(currentTab);
         WifiManager.MulticastLock lock = null;
         try {
             if (wifiManager != null) {
@@ -2409,7 +2646,7 @@ public class MainActivity extends Activity {
                         + " C/H/M/L=" + counts[0] + "/" + counts[1] + "/" + counts[2] + "/" + counts[3];
                 prefs.edit().putString("scan_history",
                         (history == null || history.isEmpty() ? "" : history + "\n") + entry).apply();
-                if (currentTab == 1) showTab(1);
+                if (currentTab == UiModel.TAB_DEVICES || currentTab == UiModel.TAB_ANALYZE) showTab(currentTab);
             });
         }).start();
     }
@@ -2632,6 +2869,109 @@ public class MainActivity extends Activity {
         parent.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)));
     }
 
+    /** Devices (v4.6.0): who is on my network, in one place. */
+    private void showDevicesTab() {
+        LinearLayout intro = card();
+        intro.addView(text(t("الأجهزة المتصلة بشبكتك", "Devices on your network"), 21, TEXT, true));
+        addSpace(intro, 4);
+        intro.addView(text(t("شوف مين متصل بشبكتك، وتأكد إنك عارف كل جهاز. الفحص النشط بيشتغل بس على شبكتك وبعد تأكيدك إنها شبكتك أو معاك إذن.",
+                "See who is on your network and make sure you know every device. Active checks run only on your own network, after you confirm it is yours or you have permission."), 14, MUTED, false));
+        content.addView(intro);
+        content.addView(tagged(connectionCard(), "connection"));
+        content.addView(tagged(reconCard(), "recon"));
+        content.addView(tagged(deviceFingerprintCard(), "device-fingerprint"));
+    }
+
+    private Button toolRow(String title, String desc, Runnable action) {
+        Button b = secondaryButton(title + "\n" + desc);
+        b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.setTextSize(15);
+        b.setContentDescription(title + ". " + desc);
+        b.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, 0, 0, dp(10));
+        b.setLayoutParams(lp);
+        b.setMinHeight(dp(UiModel.touchTargetDp(68)));
+        return b;
+    }
+
+    /** Tools (v4.6.0): one clear list, each row opens the real tool. */
+    private void showToolsTab() {
+        LinearLayout intro = card();
+        intro.addView(text(t("الأدوات", "Tools"), 21, TEXT, true));
+        addSpace(intro, 4);
+        intro.addView(text(t("اختار أداة واحدة واشتغل عليها. كل أداة بتشرح نفسها بكلام بسيط أول ما تفتحها.",
+                "Pick one tool and work on it. Each tool explains itself in plain words when you open it."), 14, MUTED, false));
+        content.addView(intro);
+        content.addView(toolRow(t("قياس التغطية في البيت", "Measure coverage at home"),
+                t("امشِ في المكان وسجّل قوة الإشارة في كل أوضة", "Walk around and record signal strength in each room"),
+                () -> goTab(UiModel.TAB_SURVEY)));
+        content.addView(toolRow(t("كلمة المرور وQR", "Password and QR"),
+                t("اختبر قوة كلمة مرورك واعمل QR لشبكتك", "Test your password strength and make a QR code for your network"),
+                () -> goTab(UiModel.TAB_PASSWORD)));
+        content.addView(toolRow(t("تحصين الراوتر والتقارير", "Router hardening and reports"),
+                t("قائمة خطوات بسيطة + تقارير ونسخة احتياطية", "A simple step-by-step checklist, plus reports and backup"),
+                () -> goTab(UiModel.TAB_HARDEN)));
+        content.addView(toolRow(t("أدوات الشبكة المتقدمة", "Advanced network tools"),
+                t("Ping وDNS وفحص منافذ لجهاز واحد بإذنك", "Ping, DNS and single-host port checks with your permission"),
+                () -> { analyzeExpanded = true; currentTab = UiModel.TAB_ANALYZE;
+                        savedScrollY = 0; pendingAnchor = "admin-tools"; buildShell(); }));
+    }
+
+    /** More (v4.6.0): mode, language, theme, screens, history, privacy. */
+    private void showMoreTab() {
+        LinearLayout mode = card();
+        mode.addView(text(t("طريقة العرض", "Display mode"), 18, TEXT, true));
+        addSpace(mode, 4);
+        mode.addView(text(proMode
+                ? t("الوضع الاحترافي: كل التفاصيل والأدوات ظاهرة.", "Pro mode: all detail and tools are shown.")
+                : t("الوضع البسيط: نتيجة واضحة وأهم الخطوات، والتفاصيل عند الطلب.",
+                        "Simple mode: a clear verdict and top steps; detail on demand."), 14, MUTED, false));
+        addSpace(mode, 10);
+        mode.addView(modeToggleRow());
+        content.addView(mode);
+
+        LinearLayout settings = card();
+        settings.addView(text(t("الإعدادات", "Settings"), 18, TEXT, true));
+        addSpace(settings, 8);
+        Button language = secondaryButton(arabic ? "Switch to English" : "التبديل إلى العربية");
+        language.setOnClickListener(v -> {
+            arabic = !arabic;
+            prefs.edit().putBoolean("arabic", arabic).apply();
+            buildShell();
+        });
+        settings.addView(language, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        addSpace(settings, 8);
+        Button theme = secondaryButton(lightTheme
+                ? t("الوضع الداكن", "Dark theme") : t("الوضع الفاتح", "Light theme"));
+        theme.setOnClickListener(v -> {
+            lightTheme = !lightTheme;
+            prefs.edit().putBoolean("light_theme", lightTheme).apply();
+            applyPalette();
+            buildShell();
+        });
+        settings.addView(theme, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        addSpace(settings, 8);
+        Button appSettings = secondaryButton(t("إعدادات التطبيق والأذونات", "App settings and permissions"));
+        appSettings.setOnClickListener(v -> openAppSettings());
+        settings.addView(appSettings, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        content.addView(tagged(settings, "settings"));
+
+        content.addView(screensHubCard());
+        content.addView(tagged(historyCard(), "history"));
+
+        LinearLayout privacy = card();
+        privacy.addView(text(t("الخصوصية باختصار", "Privacy in short"), 18, TEXT, true));
+        addSpace(privacy, 4);
+        privacy.addView(text(t("كل حاجة بتتحلل على جهازك. مفيش حساب ومفيش إرسال تلقائي، وكلمة مرور الواي فاي مبتتحفظش. البيانات بتخرج من الجهاز بس لو إنت نسختها أو شاركتها بنفسك.",
+                "Everything is analyzed on your device. No account, no automatic sending, and your Wi-Fi password is never stored. Data leaves the device only if you copy or share it yourself."), 14, MUTED, false));
+        content.addView(privacy);
+    }
+
     private void showSurveyTab() {
         LinearLayout intro = card();
         intro.addView(text(t("مسح موقعي احترافي", "Professional site survey"), 20, TEXT, true));
@@ -2737,8 +3077,8 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         c.addView(text(t("فحص قوة كلمة مرور شبكتك", "Check your Wi-Fi passphrase strength"), 21, TEXT, true));
         addSpace(c, 6);
-        c.addView(text(t("الفحص محلي بالكامل: لا تُحفظ كلمة المرور ولا تُرسل ولا يحتاج التطبيق إذن إنترنت.",
-                "The check is fully local: the passphrase is not stored or transmitted, and the app has no Internet permission."), 14, MUTED, false));
+        c.addView(text(t("الفحص محلي بالكامل: لا تُحفظ كلمة المرور ولا تُرسل لأي مكان.",
+                "The check is fully local: the passphrase is not stored or transmitted anywhere."), 14, MUTED, false));
         addSpace(c, 12);
 
         final EditText input = new EditText(this);
@@ -3048,9 +3388,9 @@ public class MainActivity extends Activity {
 
         LinearLayout about = card();
         about.addView(text(t("الخصوصية والاستخدام المسؤول", "Privacy and responsible use"), 18, TEXT, true));
-        about.addView(text(t("WiFi Auditor Pro 4.1.0 بلا خادم وبلا إرسال تلقائي، ولا ينضم للشبكات، ولا يخمّن كلمات المرور. إذن INTERNET موجود فقط حتى يستطيع الاستطلاع المصرح به فتح فحوص اتصال بأجهزة شبكتك المحلية عندما تبدأه وتؤكد التصريح؛ التطبيق لا يرسل شيئًا إلى الإنترنت. لا تغادر بيانات الفحص الجهاز إلا إذا نسختها أو شاركتها بنفسك. قاعدة الشركات المحلية تضم "
+        about.addView(text(t("WiFi Auditor Pro 4.6.0 بلا خادم وبلا إرسال تلقائي، ولا ينضم للشبكات، ولا يخمّن كلمات المرور. إذن INTERNET موجود فقط حتى يستطيع الاستطلاع المصرح به فتح فحوص اتصال بأجهزة شبكتك المحلية عندما تبدأه وتؤكد التصريح؛ التطبيق لا يرسل شيئًا إلى الإنترنت. لا تغادر بيانات الفحص الجهاز إلا إذا نسختها أو شاركتها بنفسك. قاعدة الشركات المحلية تضم "
                         + VendorDb.recordCount() + " سجل OUI. توليد QR يستخدم ZXing Core 3.5.3 بترخيص Apache 2.0. استخدمه لفحص شبكتك أو شبكة لديك إذن صريح بفحصها.",
-                "WiFi Auditor Pro 4.1.0 has no server and no automatic transmission, never joins networks, and never guesses passwords. Its INTERNET permission exists only so the authorized-reconnaissance feature can open connect-only checks to devices on your own local network when you start it and confirm authorization; nothing is sent to the Internet by the app. Local scan data leaves the device only if you copy or share it. Its local vendor database contains "
+                "WiFi Auditor Pro 4.6.0 has no server and no automatic transmission, never joins networks, and never guesses passwords. Its INTERNET permission exists only so the authorized-reconnaissance feature can open connect-only checks to devices on your own local network when you start it and confirm authorization; nothing is sent to the Internet by the app. Local scan data leaves the device only if you copy or share it. Its local vendor database contains "
                         + VendorDb.recordCount() + " OUI records. QR generation uses ZXing Core 3.5.3 under Apache License 2.0. Use it on your own network or one you are explicitly authorized to audit."), 14, MUTED, false));
         content.addView(tagged(about, "settings"));
     }

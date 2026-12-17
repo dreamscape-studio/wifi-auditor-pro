@@ -5,6 +5,30 @@ keep developing, improving and fixing continuously. A daily improvement run
 reviews the app, ships one meaningful verified improvement or fix when ready,
 and stays silent when there is nothing real to deliver.
 
+## 4.6.0 — 2026-12-17
+- UI/UX REDESIGN (roadmap stage 1, Nero's top priority: the app was
+  hard, crowded, poor UX): dashboard-first Home with ONE primary scan
+  action, plain-language verdict (good / needs attention / risk / no
+  scan yet) and at most 3 tappable top steps leading to the real fixing
+  tool; bottom navigation Home/Devices/Analyze/Tools/More (Devices
+  gathers connection + authorized discovery + fingerprinting; Tools is
+  one clear list; More holds mode/language/theme/screens/history/
+  privacy); Simple vs Pro mode persisted, Simple is the default —
+  network list, search/filters, JSON/CSV/snapshot/PDF exports and the
+  advanced Analyze card stack are progressive disclosure, expanded by
+  default only in Pro; first-run onboarding (3 steps + permission
+  education + Simple/Pro choice); navy/cyan/gold design tokens, 48dp
+  touch-target floor, TalkBack descriptions + polite live region on the
+  verdict. `UiModel.java`, `docs/UI-UX.md`. No feature removed: legacy
+  tab ids/anchors/shortcuts preserved, professional screens remapped.
+- Also fixed stale in-app version labels (header v3.9.0, about 4.1.0)
+  and inaccurate "no Internet permission" texts.
+- Untouched 4.5.0 backup: `backups/source-4.5.0-untouched.zip`.
+- 218/218 core tests passed (14 new UiModel tests); release signed
+  (v2/v3, same key) and zipaligned. Release APK 279,659 bytes, SHA-256
+  ca3d5e041d26c8624702b14ab34e23bfff9166a77e4a902f6a47e24c72eb2b94. Debug APK 271,467 bytes, SHA-256 f4b010e0cf81b17661c5e50ef38e5b6a7d7089f542bb744af7a3fdf5f098043a.
+  NOT RUN: real-phone visual/TalkBack check.
+
 ## 4.5.0 — 2026-12-17
 - CHANNEL & COVERAGE VISUALS (parity stage 18): per-band (2.4/5/6 GHz)
   channel spectrum graph — each observed AP drawn as a trapezoid over
