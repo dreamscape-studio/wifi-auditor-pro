@@ -243,4 +243,61 @@ public final class AdminTools {
         }
         return result;
     }
+
+    // ---------- Traceroute (ICMP TTL stepping) ----------
+
+    public static final class TraceResult {
+        /** One entry per TTL; a silent hop has ip "" (shown as *). */
+        public final List<NetworkTools.Hop> hops = new ArrayList<>();
+        public boolean reached;
+        public String error = "";
+    }
+
+    /**
+     * Traceroute by sending one ping per TTL value (ping -c1 -W1 -t ttl)
+     * and parsing the ICMP time-exceeded / echo-reply lines. Private
+     * targets only, like every active tool here.
+     */
+    public static TraceResult traceroute(String ip, int maxHops) {
+        TraceResult result = new TraceResult();
+        if (!isPrivateTarget(ip)) {
+            result.error = "private-target-only";
+            return result;
+        }
+        int safeMax = Math.max(1, Math.min(maxHops, 30));
+        String target = ip.trim();
+        for (int ttl = 1; ttl <= safeMax; ttl++) {
+            NetworkTools.Hop hop = null;
+            try {
+                Process process = new ProcessBuilder(
+                        "/system/bin/ping", "-c", "1", "-W", "1",
+                        "-t", String.valueOf(ttl), target)
+                        .redirectErrorStream(true).start();
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(process.getInputStream()));
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    NetworkTools.Hop parsed = NetworkTools.parseHopLine(line);
+                    if (parsed != null) {
+                        hop = parsed;
+                        break;
+                    }
+                }
+                process.waitFor();
+            } catch (Exception e) {
+                result.error = e.getClass().getSimpleName();
+                break;
+            }
+            if (hop == null) {
+                result.hops.add(new NetworkTools.Hop("", null, false, false));
+                continue;
+            }
+            result.hops.add(hop);
+            if (hop.reply && target.equals(hop.ip)) {
+                result.reached = true;
+                break;
+            }
+        }
+        return result;
+    }
 }

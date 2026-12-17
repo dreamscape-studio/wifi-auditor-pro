@@ -5,6 +5,32 @@ keep developing, improving and fixing continuously. A daily improvement run
 reviews the app, ships one meaningful verified improvement or fix when ready,
 and stays silent when there is nothing real to deliver.
 
+## 4.7.0 — 2026-12-17
+- NETWORK TOOLS COMPLETENESS (parity stage 19), integrated into the
+  existing admin-tools card in Tools per the UX rule (no new crowded
+  Home card; 48dp buttons, plain Arabic/English, empty/error states):
+  subnet calculator (CIDR parse, network/broadcast/first/last host,
+  host count, netmask/wildcard, RFC 3021 /31 and /32 handled, invalid
+  input rejected), offline IP info (private/loopback/link-local/CGNAT/
+  multicast/reserved/public + special-range name — offline
+  classification only, explicitly not a whois ownership lookup),
+  quick/common/extended port-profile buttons that fill the existing
+  ports field (nothing scans until the user taps Check ports),
+  traceroute to a private target only (ping -c1 -W1 with incrementing
+  TTL, hop lines parsed, silent hops shown as *, stops at the target
+  reply), and gateway-latency history persisted on-device (last 50
+  measurements; count/avg/min/max/jitter + latest values, empty state
+  before the first measurement). `NetworkTools.java` (pure logic) +
+  `AdminTools.traceroute`. NOT implemented: Wake-on-LAN scheduling,
+  online whois lookup.
+- Untouched 4.6.0 backup: `backups/source-4.6.0-untouched.zip`.
+- 236/236 core tests passed (18 new); release signed (v2/v3, same key)
+  and zipaligned. Release APK 283,755 bytes, SHA-256
+  f5a247da5d7c0d9c808b3263e7e7d85b8aefa9079437b4ef35c17bd02d27abe8.
+  Debug APK 279,659 bytes, SHA-256
+  e32078b6d9b5b17202c34f936f4254701069990b4f70f0088bd86cfa8a3f32f8.
+  NOT RUN: real-phone traceroute / latency-history check.
+
 ## 4.6.0 — 2026-12-17
 - UI/UX REDESIGN (roadmap stage 1, Nero's top priority: the app was
   hard, crowded, poor UX): dashboard-first Home with ONE primary scan

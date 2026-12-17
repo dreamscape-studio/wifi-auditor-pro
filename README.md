@@ -1,8 +1,16 @@
-# WiFi Auditor Pro 4.6.0
+# WiFi Auditor Pro 4.7.0
 
 Professional, offline, defensive Wi-Fi auditing for Android 7.0+.
 
 ## Features
+- Network tools completeness (v4.7.0, parity stage 19), inside the
+  existing Tools admin card (no new Home card): subnet calculator
+  (CIDR, /31 and /32 handled), offline IP scope/special-range info
+  (explicitly not a whois lookup), quick/common/extended port-profile
+  buttons filling the port field, traceroute to a private target via
+  ICMP TTL stepping, and saved gateway-latency history (last 50
+  measurements, avg/min/max/jitter) on-device. Wake-on-LAN scheduling
+  and online whois lookup are NOT implemented.
 - UI/UX redesign (v4.6.0, roadmap stage 1): dashboard-first Home with one
   primary scan action, plain-language verdict and top 3 steps; bottom
   navigation Home/Devices/Analyze/Tools/More; Simple vs Pro mode with
@@ -40,8 +48,8 @@ Requires Android SDK platform 34/build-tools 34.0.0 and JDK 17.
 ./build.sh
 ```
 
-Output: `dist/WiFiAuditorPro-4.6.0.apk` (release) and
-`dist/WiFiAuditorPro-4.6.0-debug.apk` (debuggable, debug key; does not
+Output: `dist/WiFiAuditorPro-4.7.0.apk` (release) and
+`dist/WiFiAuditorPro-4.7.0-debug.apk` (debuggable, debug key; does not
 install over the release build).
 
 Keep the release keystore outside the project, private and backed up; future

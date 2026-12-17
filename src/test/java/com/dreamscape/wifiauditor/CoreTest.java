@@ -655,6 +655,100 @@ System.out.println("PASS " + name);
                 && UiModel.clampTab(99) == UiModel.TAB_MORE && UiModel.clampTab(-1) == 0,
                 "ui touch target floor + tab clamp");
 
+        // ---- Network tools completeness (v4.7.0, parity stage 19) ----
+        NetworkTools.Subnet s24 = NetworkTools.subnet("192.168.1.10/24");
+        check(s24 != null && s24.network.equals("192.168.1.0")
+                && s24.broadcast.equals("192.168.1.255")
+                && s24.firstHost.equals("192.168.1.1")
+                && s24.lastHost.equals("192.168.1.254")
+                && s24.hostCount == 254 && s24.totalAddresses == 256
+                && s24.netmask.equals("255.255.255.0")
+                && s24.wildcard.equals("0.0.0.255"), "subnet /24 fields");
+        NetworkTools.Subnet s31 = NetworkTools.subnet("10.0.0.1/31");
+        check(s31 != null && s31.hostCount == 2
+                && s31.firstHost.equals("10.0.0.0")
+                && s31.lastHost.equals("10.0.0.1"), "subnet /31 both hosts usable");
+        NetworkTools.Subnet s32 = NetworkTools.subnet("10.0.0.7/32");
+        check(s32 != null && s32.hostCount == 1
+                && s32.firstHost.equals("10.0.0.7")
+                && s32.lastHost.equals("10.0.0.7")
+                && s32.network.equals(s32.broadcast), "subnet /32 single host");
+        check(NetworkTools.subnet("192.168.1.1/33") == null
+                && NetworkTools.subnet("999.1.1.1/24") == null
+                && NetworkTools.subnet("192.168.1.1") == null
+                && NetworkTools.subnet(null) == null
+                && NetworkTools.subnet("192.168.1.1/x") == null,
+                "subnet invalid input null");
+        check(NetworkTools.ipInfo("192.168.1.1").scope.equals("private")
+                && NetworkTools.ipInfo("10.5.0.1").rangeName.contains("10.0.0.0/8")
+                && NetworkTools.ipInfo("172.20.0.1").scope.equals("private")
+                && NetworkTools.ipInfo("172.32.0.1").scope.equals("public"),
+                "ip info RFC1918 boundaries");
+        check(NetworkTools.ipInfo("127.0.0.1").scope.equals("loopback")
+                && NetworkTools.ipInfo("169.254.3.4").scope.equals("link-local"),
+                "ip info loopback + link-local");
+        check(NetworkTools.ipInfo("100.100.0.1").scope.equals("cgnat")
+                && NetworkTools.ipInfo("100.128.0.1").scope.equals("public"),
+                "ip info CGNAT /10 boundaries");
+        check(NetworkTools.ipInfo("224.0.0.251").scope.equals("multicast")
+                && NetworkTools.ipInfo("192.0.2.9").scope.equals("reserved")
+                && NetworkTools.ipInfo("255.255.255.255").rangeName.contains("broadcast"),
+                "ip info multicast + reserved ranges");
+        check(NetworkTools.ipInfo("8.8.8.8").scope.equals("public")
+                && NetworkTools.ipInfo("8.8.8.8").rangeName.contains("not a whois")
+                && NetworkTools.ipInfo("not-an-ip") == null
+                && NetworkTools.ipInfo(null) == null,
+                "ip info public honest offline note + invalid null");
+        java.util.List<Integer> quick = NetworkTools.portProfile("quick");
+        java.util.List<Integer> sortedQuick = new java.util.ArrayList<>(quick);
+        java.util.Collections.sort(sortedQuick);
+        check(quick.equals(sortedQuick) && quick.contains(80) && quick.contains(443)
+                && new java.util.HashSet<>(quick).size() == quick.size(),
+                "port profile quick sorted deduped");
+        check(NetworkTools.portProfile("extended")
+                        .containsAll(NetworkTools.portProfile("common"))
+                && NetworkTools.portProfile("common").containsAll(quick)
+                && NetworkTools.portProfile("nope").isEmpty()
+                && NetworkTools.portProfileCsv("quick").startsWith("22,53,80"),
+                "port profiles nested, unknown empty, csv");
+        java.util.List<NetworkTools.LatencySample> latencyDecoded = NetworkTools.decodeLatency(
+                "1000:12.50\ngarbage\n2000:20.00\n3000:-5\n:9\n4000:15.00");
+        check(latencyDecoded.size() == 3 && latencyDecoded.get(0).ms == 12.5
+                && NetworkTools.encodeLatency(latencyDecoded)
+                        .equals("1000:12.50\n2000:20.00\n4000:15.00"),
+                "latency encode/decode round-trip, malformed skipped");
+        String trimmed = "";
+        for (int i = 0; i < 5; i++) {
+            trimmed = NetworkTools.appendLatency(trimmed, 1000L * (i + 1), 10 + i, 3);
+        }
+        java.util.List<NetworkTools.LatencySample> kept = NetworkTools.decodeLatency(trimmed);
+        check(kept.size() == 3 && kept.get(0).timestampMs == 3000
+                && kept.get(2).ms == 14, "latency history trimmed to cap");
+        NetworkTools.LatencyStats stats = NetworkTools.latencyStats(latencyDecoded);
+        check(stats.count == 3 && Math.abs(stats.avgMs - 15.833) < 0.01
+                && stats.minMs == 12.5 && stats.maxMs == 20.0
+                && Math.abs(stats.jitterMs - 6.25) < 0.01
+                && NetworkTools.latencyStats(java.util.Collections.emptyList()).count == 0,
+                "latency stats avg/min/max/jitter + empty");
+        NetworkTools.Hop ttlHop = NetworkTools.parseHopLine(
+                "From 192.168.1.1 icmp_seq=1 Time to live exceeded");
+        check(ttlHop != null && ttlHop.ip.equals("192.168.1.1")
+                && ttlHop.ttlExceeded && !ttlHop.reply && ttlHop.ms == null,
+                "hop parser TTL-exceeded line");
+        NetworkTools.Hop replyHop = NetworkTools.parseHopLine(
+                "64 bytes from 192.168.1.1: icmp_seq=1 ttl=64 time=1.23 ms");
+        check(replyHop != null && replyHop.reply && !replyHop.ttlExceeded
+                && Math.abs(replyHop.ms - 1.23) < 0.001, "hop parser echo reply line");
+        check(NetworkTools.parseHopLine(null) == null
+                && NetworkTools.parseHopLine("") == null
+                && NetworkTools.parseHopLine(
+                        "PING 192.168.1.1 (192.168.1.1) 56(84) bytes of data.") == null
+                && NetworkTools.parseHopLine("1 packets transmitted, 0 received") == null,
+                "hop parser null/header/stats safe");
+        AdminTools.TraceResult refused = AdminTools.traceroute("8.8.8.8", 15);
+        check(refused.error.equals("private-target-only") && refused.hops.isEmpty()
+                && !refused.reached, "traceroute refuses public target");
+
         System.out.println("ALL " + passed + " TESTS PASSED");
     }
 }

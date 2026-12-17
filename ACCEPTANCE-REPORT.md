@@ -1,10 +1,34 @@
 # WiFi Auditor Pro — Acceptance Report
 
-Date: 2026-12-17. Version: 4.6.0 (versionCode 460).
+Date: 2026-12-17. Version: 4.7.0 (versionCode 470).
 Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
 Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
 (729,007 bytes, SHA-256
 f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.7.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 236/236 core tests (18 new: subnet /24 fields, /31, /32,
+  invalid-input null, IP-info RFC1918/loopback/link-local/CGNAT/
+  multicast/reserved/public boundaries + honest offline note, port
+  profiles sorted/deduped/nested/unknown-empty/CSV, latency
+  encode-decode round-trip with malformed lines skipped, history trim
+  to cap, latency stats avg/min/max/jitter + empty, hop parser
+  TTL-exceeded/echo-reply/null-header-stats safety, traceroute refuses
+  public target); release+debug signed v2/v3 same key (cert SHA-256
+  9a32b066...ca0), zipalign verified for both. Release 283,755 bytes
+  SHA-256 f5a247da5d7c0d9c808b3263e7e7d85b8aefa9079437b4ef35c17bd02d27abe8;
+  debug 279,659 bytes SHA-256 e32078b6d9b5b17202c34f936f4254701069990b4f70f0088bd86cfa8a3f32f8.
+  Untouched 4.6.0 backup: `backups/source-4.6.0-untouched.zip`.
+- FAILED: none in the final build. (During development one new test
+  caught a real bug: special-range checks for third-octet ranges such
+  as 192.0.2.0/24 never matched; the range helper was fixed to take a
+  full base address and the test then passed.)
+- NOT RUN: real-phone traceroute (ping -t TTL behaviour and hop output
+  on an actual device/network), real-phone latency-history persistence
+  and UI check of the new Tools section.
+- NOT IMPLEMENTED (honest scope): Wake-on-LAN scheduling and online
+  whois lookup. IP info is offline scope/special-range classification
+  only and says so in-app.
 
 ## v4.6.0 stage — PASSED / FAILED / NOT RUN
 - PASSED: 218/218 core tests (14 new: verdict no-data/good/attention/

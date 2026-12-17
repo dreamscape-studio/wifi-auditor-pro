@@ -327,8 +327,8 @@ public class MainActivity extends Activity {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         TextView title = text("WiFi Auditor Pro", 24, TEXT, true);
-        TextView subtitle = text(t("أمان دفاعي • دون اتصال • v4.6.0 • ",
-                "Defensive security • Offline • v4.6.0 • ")
+        TextView subtitle = text(t("أمان دفاعي • دون اتصال • v4.7.0 • ",
+                "Defensive security • Offline • v4.7.0 • ")
                 + (proMode ? t("احترافي", "Pro") : t("بسيط", "Simple")), 12, MUTED, false);
         titles.addView(title);
         titles.addView(subtitle);
@@ -2185,8 +2185,8 @@ public class MainActivity extends Activity {
     private LinearLayout adminToolsCard() {
         LinearLayout c = card();
         c.addView(text(t("أدوات إدارة الشبكة الاحترافية", "Professional network admin tools"), 19, TEXT, true));
-        c.addView(text(t("Wake-on-LAN لأجهزتك، Ping، فحص منافذ مخصص، بحث DNS، وزمن استجابة البوابة. الأهداف النشطة عناوين خاصة فقط.",
-                "Wake-on-LAN for your devices, ping, custom port check, DNS lookup, and gateway latency. Active targets are private addresses only."), 12, MUTED, false));
+        c.addView(text(t("Wake-on-LAN لأجهزتك، Ping وتتبّع مسار، فحص منافذ، حاسبة شبكة، بحث DNS، وزمن استجابة البوابة. الأهداف النشطة عناوين خاصة فقط.",
+                "Wake-on-LAN for your devices, ping and traceroute, port check, subnet calculator, DNS lookup, and gateway latency. Active targets are private addresses only."), 12, MUTED, false));
         final TextView output = text("", 13, BLUE, false);
 
         // Wake-on-LAN
@@ -2268,6 +2268,101 @@ public class MainActivity extends Activity {
         row.addView(pingButton);
         row.addView(portsButton);
         c.addView(row);
+        // Port profiles fill the field above; nothing scans until tapped.
+        LinearLayout profileRow = new LinearLayout(this);
+        profileRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] profiles = {
+                {"quick", t("منافذ سريعة", "Quick ports")},
+                {"common", t("منافذ شائعة", "Common ports")},
+                {"extended", t("منافذ موسّعة", "Extended ports")}};
+        for (final String[] profile : profiles) {
+            Button chip = secondaryButton(profile[1]);
+            chip.setOnClickListener(v -> {
+                portsInput.setText(NetworkTools.portProfileCsv(profile[0]));
+                output.setText(t("امتلأت قائمة المنافذ؛ اضغط «فحص المنافذ» للبدء.",
+                        "Port list filled; tap \"Check ports\" to start."));
+            });
+            profileRow.addView(chip);
+        }
+        c.addView(profileRow);
+        Button traceButton = secondaryButton(t("تتبّع المسار إلى العنوان أعلاه",
+                "Traceroute to the address above"));
+        traceButton.setOnClickListener(v -> {
+            String ip = ipInput.getText().toString().trim();
+            if (!AdminTools.isPrivateTarget(ip)) {
+                output.setText(t("هدف خاص فقط؛ العناوين العامة مرفوضة.",
+                        "Private target only; public addresses are refused."));
+                return;
+            }
+            output.setText(t("جارٍ تتبّع المسار…", "Tracing route…"));
+            new Thread(() -> {
+                AdminTools.TraceResult result = AdminTools.traceroute(ip, 15);
+                handler.post(() -> {
+                    if (!result.error.isEmpty() && result.hops.isEmpty()) {
+                        output.setText(t("تعذّر تتبّع المسار على هذا الجهاز.",
+                                "Traceroute could not run on this device."));
+                        return;
+                    }
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < result.hops.size(); i++) {
+                        NetworkTools.Hop hop = result.hops.get(i);
+                        if (sb.length() > 0) sb.append('\n');
+                        sb.append(i + 1).append(". ")
+                                .append(hop.ip.isEmpty() ? "*" : hop.ip);
+                        if (hop.ms != null) {
+                            sb.append(" • ").append(String.format(Locale.US, "%.1f", hop.ms))
+                                    .append(" ms");
+                        }
+                    }
+                    sb.append('\n').append(result.reached
+                            ? t("وصل إلى الهدف.", "Reached the target.")
+                            : t("لم يصل إلى الهدف خلال 15 خطوة.",
+                                    "Target not reached within 15 hops."));
+                    output.setText(sb.toString());
+                });
+            }).start();
+        });
+        c.addView(traceButton);
+
+        // Subnet calculator + offline IP info (no whois, no network)
+        addSpace(c, 10);
+        c.addView(text(t("حاسبة الشبكة ومعلومات العنوان", "Subnet calculator & IP info"),
+                15, TEXT, true));
+        final EditText subnetInput = new EditText(this);
+        subnetInput.setHint(t("مثال 192.168.1.10/24 أو عنوان فقط",
+                "e.g. 192.168.1.10/24, or a plain IP"));
+        subnetInput.setTextColor(TEXT);
+        subnetInput.setHintTextColor(MUTED);
+        c.addView(subnetInput);
+        Button subnetButton = secondaryButton(t("احسب", "Calculate"));
+        subnetButton.setOnClickListener(v -> {
+            String input = subnetInput.getText().toString().trim();
+            if (input.contains("/")) {
+                NetworkTools.Subnet subnet = NetworkTools.subnet(input);
+                if (subnet == null) {
+                    output.setText(t("صيغة غير صالحة؛ اكتب عنوانًا ثم / ثم رقمًا من 0 إلى 32.",
+                            "Invalid format; write an IP, then /, then 0-32."));
+                    return;
+                }
+                NetworkTools.IpInfo info = NetworkTools.ipInfo(subnet.ip);
+                output.setText(subnet.ip + "/" + subnet.prefix + "\n"
+                        + t("الشبكة: ", "Network: ") + subnet.network + "\n"
+                        + t("البث: ", "Broadcast: ") + subnet.broadcast + "\n"
+                        + t("الأجهزة: ", "Hosts: ") + subnet.firstHost + " – "
+                        + subnet.lastHost + " (" + subnet.hostCount + ")\n"
+                        + t("القناع: ", "Netmask: ") + subnet.netmask
+                        + " • Wildcard: " + subnet.wildcard
+                        + (info == null ? "" : "\n" + info.rangeName));
+            } else {
+                NetworkTools.IpInfo info = NetworkTools.ipInfo(input);
+                output.setText(info == null
+                        ? t("عنوان غير صالح.", "Invalid IP address.")
+                        : info.ip + " — " + info.scope + "\n" + info.rangeName + "\n"
+                                + t("معلومات محلية دون إنترنت، وليست بحث whois عن المالك.",
+                                        "Offline local info, not a whois ownership lookup."));
+            }
+        });
+        c.addView(subnetButton);
 
         // DNS lookup
         addSpace(c, 10);
@@ -2294,8 +2389,9 @@ public class MainActivity extends Activity {
         });
         c.addView(dnsButton);
 
-        // Gateway latency
+        // Gateway latency + saved history (last 50 measurements, on-device)
         addSpace(c, 10);
+        final TextView latencyHistory = text(latencyHistoryText(), 13, MUTED, false);
         Button latencyButton = secondaryButton(t("قياس زمن استجابة البوابة", "Measure gateway latency"));
         latencyButton.setOnClickListener(v -> {
             String gw = currentGateway();
@@ -2307,18 +2403,52 @@ public class MainActivity extends Activity {
             output.setText(t("جارٍ القياس…", "Measuring…"));
             new Thread(() -> {
                 AdminTools.PingResult result = AdminTools.gatewayLatency(gw, 5);
-                handler.post(() -> output.setText(result.timesMs.isEmpty()
-                        ? t("البوابة لا ترد على القياس.", "Gateway did not answer the measurement.")
-                        : t("البوابة ", "Gateway ") + gw + ": "
-                                + String.format(Locale.US, "%.1f", result.averageMs())
-                                + " ms • jitter " + String.format(Locale.US, "%.1f", result.jitterMs())
-                                + " ms • loss " + result.lossPercent() + "%"));
+                handler.post(() -> {
+                    if (result.timesMs.isEmpty()) {
+                        output.setText(t("البوابة لا ترد على القياس.",
+                                "Gateway did not answer the measurement."));
+                        return;
+                    }
+                    String encoded = NetworkTools.appendLatency(
+                            prefs.getString("latency_history", ""),
+                            System.currentTimeMillis(), result.averageMs(), 50);
+                    prefs.edit().putString("latency_history", encoded).apply();
+                    latencyHistory.setText(latencyHistoryText());
+                    output.setText(t("البوابة ", "Gateway ") + gw + ": "
+                            + String.format(Locale.US, "%.1f", result.averageMs())
+                            + " ms • jitter " + String.format(Locale.US, "%.1f", result.jitterMs())
+                            + " ms • loss " + result.lossPercent() + "%");
+                });
             }).start();
         });
         c.addView(latencyButton);
+        c.addView(latencyHistory);
         addSpace(c, 8);
         c.addView(output);
         return c;
+    }
+
+    /** Plain summary of saved gateway-latency measurements (v4.7.0). */
+    private String latencyHistoryText() {
+        java.util.List<NetworkTools.LatencySample> samples = NetworkTools.decodeLatency(
+                prefs.getString("latency_history", ""));
+        if (samples.isEmpty()) {
+            return t("لا قياسات محفوظة بعد؛ أول قياس سيظهر هنا.",
+                    "No saved measurements yet; the first one will appear here.");
+        }
+        NetworkTools.LatencyStats stats = NetworkTools.latencyStats(samples);
+        StringBuilder last = new StringBuilder();
+        for (int i = Math.max(0, samples.size() - 5); i < samples.size(); i++) {
+            if (last.length() > 0) last.append(", ");
+            last.append(String.format(Locale.US, "%.1f", samples.get(i).ms));
+        }
+        return t("قياسات محفوظة: ", "Saved measurements: ") + stats.count
+                + " • " + t("متوسط ", "avg ")
+                + String.format(Locale.US, "%.1f", stats.avgMs) + " ms"
+                + " • min " + String.format(Locale.US, "%.1f", stats.minMs)
+                + " • max " + String.format(Locale.US, "%.1f", stats.maxMs)
+                + " • jitter " + String.format(Locale.US, "%.1f", stats.jitterMs)
+                + " ms\n" + t("آخر قياسات: ", "Latest: ") + last + " ms";
     }
 
     private String currentGateway() {
@@ -3388,9 +3518,9 @@ public class MainActivity extends Activity {
 
         LinearLayout about = card();
         about.addView(text(t("الخصوصية والاستخدام المسؤول", "Privacy and responsible use"), 18, TEXT, true));
-        about.addView(text(t("WiFi Auditor Pro 4.6.0 بلا خادم وبلا إرسال تلقائي، ولا ينضم للشبكات، ولا يخمّن كلمات المرور. إذن INTERNET موجود فقط حتى يستطيع الاستطلاع المصرح به فتح فحوص اتصال بأجهزة شبكتك المحلية عندما تبدأه وتؤكد التصريح؛ التطبيق لا يرسل شيئًا إلى الإنترنت. لا تغادر بيانات الفحص الجهاز إلا إذا نسختها أو شاركتها بنفسك. قاعدة الشركات المحلية تضم "
+        about.addView(text(t("WiFi Auditor Pro 4.7.0 بلا خادم وبلا إرسال تلقائي، ولا ينضم للشبكات، ولا يخمّن كلمات المرور. إذن INTERNET موجود فقط حتى يستطيع الاستطلاع المصرح به فتح فحوص اتصال بأجهزة شبكتك المحلية عندما تبدأه وتؤكد التصريح؛ التطبيق لا يرسل شيئًا إلى الإنترنت. لا تغادر بيانات الفحص الجهاز إلا إذا نسختها أو شاركتها بنفسك. قاعدة الشركات المحلية تضم "
                         + VendorDb.recordCount() + " سجل OUI. توليد QR يستخدم ZXing Core 3.5.3 بترخيص Apache 2.0. استخدمه لفحص شبكتك أو شبكة لديك إذن صريح بفحصها.",
-                "WiFi Auditor Pro 4.6.0 has no server and no automatic transmission, never joins networks, and never guesses passwords. Its INTERNET permission exists only so the authorized-reconnaissance feature can open connect-only checks to devices on your own local network when you start it and confirm authorization; nothing is sent to the Internet by the app. Local scan data leaves the device only if you copy or share it. Its local vendor database contains "
+                "WiFi Auditor Pro 4.7.0 has no server and no automatic transmission, never joins networks, and never guesses passwords. Its INTERNET permission exists only so the authorized-reconnaissance feature can open connect-only checks to devices on your own local network when you start it and confirm authorization; nothing is sent to the Internet by the app. Local scan data leaves the device only if you copy or share it. Its local vendor database contains "
                         + VendorDb.recordCount() + " OUI records. QR generation uses ZXing Core 3.5.3 under Apache License 2.0. Use it on your own network or one you are explicitly authorized to audit."), 14, MUTED, false));
         content.addView(tagged(about, "settings"));
     }
