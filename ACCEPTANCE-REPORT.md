@@ -1,10 +1,33 @@
 # WiFi Auditor Pro — Acceptance Report
 
-Date: 2026-12-17. Version: 4.8.0 (versionCode 480).
+Date: 2026-12-17. Version: 4.9.0 (versionCode 490).
 Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
 Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
 (729,007 bytes, SHA-256
 f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.9.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 261/261 core tests (12 new: interval normalize/labels,
+  next-run, quiet-hours wrap/disabled, new-device + posture-drop
+  evaluation, quiet-when-unchanged/null-safety, rogue-AP + new-open-
+  network from real BSS fixtures, downgrade vs baseline, cooldown
+  suppress + severity-rise override, history cap/empty state,
+  titles/summary both languages, monitor key classification +
+  POST_NOTIFICATIONS explanation); release+debug signed v2/v3 same
+  key, zipalign verified. Release 296,043 bytes SHA-256
+  61660aa3f7a5089ff452694299b089db6958f67b671518fc86ae993c747dabf7;
+  debug 287,851 bytes SHA-256
+  67d52b80c48d585542638fde46992a436ddb799695736da024a078af6630b38d.
+  Untouched 4.8.0 backup: `backups/source-4.8.0-untouched.zip`.
+- FAILED: none in the final build. (During development: one test
+  caught interval tie-breaking, fixed to prefer the longer interval;
+  a stray comment broke compilation once, fixed.)
+- NOT RUN: real-phone background alarm firing, notification delivery
+  and permission prompt, cached-scan freshness on a real device.
+- NOT IMPLEMENTED (honest scope): silent background device discovery
+  (deliberate — new-device alerts come from authorized in-app
+  discovery); scheduled summary reports; boot-completed rescheduling
+  (alarm re-arms when the app is opened / monitoring toggled).
 
 ## v4.8.0 stage — PASSED / FAILED / NOT RUN
 - PASSED: 249/249 core tests (13 new: key classification for every

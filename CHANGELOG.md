@@ -5,6 +5,29 @@ keep developing, improving and fixing continuously. A daily improvement run
 reviews the app, ships one meaningful verified improvement or fix when ready,
 and stays silent when there is nothing real to deliver.
 
+## 4.9.0 — 2026-12-17
+- MONITORING & ALERTS (parity stage 17), one simple card in More per the
+  UX rule (one primary on/off action, plain Arabic/English status,
+  52dp targets, empty states): optional background checks via inexact
+  repeating alarm (30m/1h/3h/6h/12h, no exact-alarm permission) reading
+  the latest scan results Android holds (background scans are OS-
+  throttled — stated in-app), alerting on possible rogue AP, known-
+  network security downgrade vs baseline, new open network vs the
+  SSIDs known when enabled, and security-score drop >= 15; 12h
+  per-alert cooldown (severity rise breaks it), quiet hours 23:00-
+  07:00 (recorded, no notification), alert history (cap 100, view/
+  clear), Check-now button, POST_NOTIFICATIONS requested only when
+  enabling and explained in Data & trust (now 7 permissions).
+  New-device evaluation exists in the engine; background device
+  discovery is deliberately NOT run silently — that stays with the
+  user's authorized in-app discovery. `Monitoring.java` (pure logic)
+  + `MonitorReceiver.java`. Delete-all-data also cancels monitoring.
+- Untouched 4.8.0 backup: `backups/source-4.8.0-untouched.zip`.
+- 261/261 core tests passed (12 new); release signed (v2/v3, same key)
+  and zipaligned. Release APK 296,043 bytes, SHA-256 61660aa3f7a5089ff452694299b089db6958f67b671518fc86ae993c747dabf7.
+  Debug APK 287,851 bytes, SHA-256 67d52b80c48d585542638fde46992a436ddb799695736da024a078af6630b38d.
+  NOT RUN: real-phone background alarm/notification delivery check.
+
 ## 4.8.0 — 2026-12-17
 - DATA & TRUST (parity stage 19), integrated into the existing More >
   Privacy card per the UX rule (no new crowded Home card; 52dp buttons,

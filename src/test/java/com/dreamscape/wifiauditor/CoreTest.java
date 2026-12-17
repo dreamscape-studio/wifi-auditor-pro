@@ -771,7 +771,7 @@ System.out.println("PASS " + name);
                 && DataTrust.dashboardText(null, false).contains("No stored data yet"), "trust empty dashboard");
         check(DataTrust.dashboardText(stored, false).contains("never stored")
                 && DataTrust.dashboardText(stored, true).contains("على جهازك فقط"), "trust local-only guarantee both languages");
-        check(DataTrust.permissions().length == 6
+        check(DataTrust.permissions().length == 7
                 && DataTrust.permissionText(false).contains("ACCESS_FINE_LOCATION")
                 && DataTrust.permissionText(true).contains("INTERNET"), "trust permission explanations");
         check(DataTrust.redact("at 192.168.1.1 mac AA:BB:CC:DD:EE:FF end")
@@ -786,6 +786,95 @@ System.out.println("PASS " + name);
         check(DataTrust.errorLogText("", false).contains("No errors recorded")
                 && DataTrust.errorLogText(null, true).contains("لا توجد أخطاء"), "error log empty state both languages");
         check(DataTrust.appendError(null, 1L, null, null, null, 0).startsWith("1||Error|"), "error log null-safe");
+
+
+        // Monitoring & alerts (v4.9.0)
+        check(Monitoring.normalizeInterval(45) == 60
+                && Monitoring.normalizeInterval(10000) == 720
+                && Monitoring.intervalLabel(60, false).equals("Every hour")
+                && Monitoring.intervalLabel(180, true).contains("3"),
+                "monitoring interval normalize/labels");
+        check(Monitoring.nextRunMs(1000L, 60) == 1000L + 3600000L,
+                "monitoring next run");
+        check(Monitoring.inQuietHours(23, 23, 7) && Monitoring.inQuietHours(3, 23, 7)
+                && !Monitoring.inQuietHours(12, 23, 7)
+                && !Monitoring.inQuietHours(7, 23, 7)
+                && !Monitoring.inQuietHours(3, 7, 7),
+                "monitoring quiet hours wrap/disabled");
+        java.util.Set<String> knownMacs = new java.util.HashSet<>(
+                java.util.Arrays.asList("aa:bb:cc:dd:ee:ff"));
+        java.util.Set<String> seenMacs = new java.util.HashSet<>(
+                java.util.Arrays.asList("AA:BB:CC:DD:EE:FF", "11:22:33:44:55:66"));
+        java.util.List<Monitoring.Alert> monAlerts = Monitoring.evaluate(
+                knownMacs, seenMacs, "", new java.util.HashSet<String>(),
+                new java.util.ArrayList<WirelessIntel.Bss>(), 90, 70);
+        check(monAlerts.size() == 2
+                && monAlerts.get(0).type.equals(Monitoring.NEW_DEVICE)
+                && monAlerts.get(1).type.equals(Monitoring.POSTURE_DROP),
+                "monitoring new device + posture drop");
+        check(Monitoring.evaluate(knownMacs, knownMacs, "",
+                new java.util.HashSet<String>(),
+                new java.util.ArrayList<WirelessIntel.Bss>(), 80, 75).isEmpty()
+                && Monitoring.evaluate(null, null, null, null, null, -1, -1).isEmpty(),
+                "monitoring quiet when nothing changed / null-safe");
+        java.util.List<WirelessIntel.Bss> rogueBss = java.util.Arrays.asList(
+                new WirelessIntel.Bss("HomeNet", "AA:BB:CC:00:00:01",
+                        "[WPA2-PSK-CCMP][ESS]", 2437, -70, 20),
+                new WirelessIntel.Bss("HomeNet", "11:22:33:00:00:02",
+                        "[ESS]", 2437, -40, 20),
+                new WirelessIntel.Bss("FreeOpen", "44:55:66:00:00:03",
+                        "[ESS]", 2412, -60, 20));
+        java.util.Set<String> knownSsids = new java.util.HashSet<>(
+                java.util.Arrays.asList("HomeNet"));
+        java.util.List<Monitoring.Alert> rogueAlerts = Monitoring.evaluate(
+                null, null, "", knownSsids, rogueBss, -1, -1);
+        boolean sawRogue = false, sawOpen = false;
+        for (Monitoring.Alert a : rogueAlerts) {
+            if (a.type.equals(Monitoring.ROGUE_AP)) sawRogue = true;
+            if (a.type.equals(Monitoring.NEW_OPEN_NETWORK)) sawOpen = true;
+        }
+        check(sawRogue && sawOpen, "monitoring rogue AP + new open network");
+        String monBaseline = WirelessIntel.encodeBaseline(java.util.Arrays.asList(
+                new WirelessIntel.Bss("HomeNet", "AA:BB:CC:00:00:01",
+                        "[WPA3-SAE-CCMP][ESS]", 2437, -70, 20)));
+        java.util.List<Monitoring.Alert> downAlerts = Monitoring.evaluate(
+                null, null, monBaseline, new java.util.HashSet<String>(),
+                java.util.Arrays.asList(new WirelessIntel.Bss("HomeNet",
+                        "AA:BB:CC:00:00:01", "[ESS]", 2437, -70, 20)), -1, -1);
+        check(downAlerts.size() == 1
+                && downAlerts.get(0).type.equals(Monitoring.SECURITY_DOWNGRADE)
+                && downAlerts.get(0).severity == 3,
+                "monitoring security downgrade vs baseline");
+        java.util.Map<String,String> cooldown = new java.util.HashMap<>();
+        cooldown.put("k", Monitoring.cooldownRecord(1000L, 2));
+        java.util.List<Monitoring.Alert> cooled = Monitoring.applyCooldown(
+                java.util.Arrays.asList(new Monitoring.Alert("x", "k", 2, ""),
+                        new Monitoring.Alert("x", "k2", 3, "")),
+                cooldown, 2000L, 3600000L);
+        check(cooled.size() == 1 && cooled.get(0).key.equals("k2"),
+                "monitoring cooldown suppresses repeat");
+        check(Monitoring.applyCooldown(
+                java.util.Arrays.asList(new Monitoring.Alert("x", "k", 3, "")),
+                cooldown, 2000L, 3600000L).size() == 1,
+                "monitoring cooldown yields to severity rise");
+        String monHistory = "";
+        for (int i = 0; i < 5; i++) {
+            monHistory = Monitoring.appendHistory(monHistory, 1000L + i,
+                    new Monitoring.Alert(Monitoring.NEW_DEVICE, "k" + i, 2,
+                            "MAC " + i), 3);
+        }
+        check(Monitoring.historyLines(monHistory).size() == 3
+                && Monitoring.historyText(monHistory, false).contains("MAC 4")
+                && Monitoring.historyText("", true).contains("لا توجد تنبيهات"),
+                "monitoring history capped + empty state");
+        check(Monitoring.title(Monitoring.ROGUE_AP, true).contains("مارقة")
+                && Monitoring.summaryText(new java.util.ArrayList<Monitoring.Alert>(), false)
+                        .contains("Nothing new"),
+                "monitoring titles/summary both languages");
+        check(DataTrust.classify("monitor_history").equals(DataTrust.HISTORY)
+                && DataTrust.classify("monitor_enabled").equals(DataTrust.SETTINGS)
+                && DataTrust.permissionText(false).contains("POST_NOTIFICATIONS"),
+                "trust monitor keys + notification permission");
 
         System.out.println("ALL " + passed + " TESTS PASSED");
     }

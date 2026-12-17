@@ -1,11 +1,18 @@
-# WiFi Auditor Pro 4.8.0
+# WiFi Auditor Pro 4.9.0
 
 Professional, offline, defensive Wi-Fi auditing for Android 7.0+.
 
 ## Features
+- Monitoring & alerts (v4.9.0, parity stage 17), one simple card in
+  More: optional background checks (inexact alarm, 30m-12h) over the
+  latest scan results Android holds, plain-language notifications for
+  possible rogue AP / security downgrade / new open network / score
+  drop, 12h cooldown, quiet hours 23:00-07:00, alert history and
+  Check-now. No silent background device discovery; nothing leaves
+  the device.
 - Data & trust (v4.8.0, parity stage 19), inside More > Privacy (no new
   Home card): plain-language dashboard of everything stored on-device
-  by category with approximate sizes, why each of the 6 declared
+  by category with approximate sizes, why each of the 7 declared
   permissions exists (Arabic/English), local-only guarantee, one-tap
   export of all data (existing backup), local redacted error log
   (crash entries capped at 20, IPs/MACs stripped, view/clear, never

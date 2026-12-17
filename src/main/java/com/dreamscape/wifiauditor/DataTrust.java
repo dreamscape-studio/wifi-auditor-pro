@@ -29,7 +29,8 @@ public final class DataTrust {
     public static String classify(String key) {
         if (key == null) return OTHER;
         if (key.equals("error_log") || key.equals("audit_log")) return LOGS;
-        if (key.equals("scan_history") || key.equals("latency_history")) return HISTORY;
+        if (key.equals("scan_history") || key.equals("latency_history")
+                || key.equals("monitor_history")) return HISTORY;
         if (key.equals("device_registry") || key.equals("known_devices")
                 || key.startsWith("recon_")) return DEVICES;
         if (key.startsWith("survey_")) return SURVEY;
@@ -38,7 +39,7 @@ public final class DataTrust {
         if (key.equals("arabic") || key.equals("light_theme") || key.equals("pro_mode")
                 || key.equals("sort_mode") || key.equals("onboarding_seen")
                 || key.equals("permission_explained") || key.equals("pentest_engagement")
-                || key.startsWith("check_")) return SETTINGS;
+                || key.startsWith("check_") || key.startsWith("monitor_")) return SETTINGS;
         return OTHER;
     }
 
@@ -121,6 +122,8 @@ public final class DataTrust {
             {"INTERNET", "أندرويد يشترطه لأي اتصال شبكي، ونستخدمه فقط لفحوصات شبكتك المحلية المصرح بها؛ لا يوجد خادم",
                 "Android requires it for any socket; used only for authorized checks on your local network. There is no server"},
             {"ACCESS_NETWORK_STATE", "معرفة الشبكة المتصلة حاليًا", "See the currently connected network"},
+            {"POST_NOTIFICATIONS", "إرسال تنبيهات المراقبة اللي إنت فعّلتها بنفسك (جهاز جديد، شبكة مارقة محتملة)؛ تقدر توقفها أي وقت",
+                "Send the monitoring alerts you enabled yourself (new device, possible rogue AP); you can turn them off anytime"},
             {"CHANGE_WIFI_MULTICAST_STATE", "استقبال ردود اكتشاف الأجهزة على شبكتك المحلية (mDNS/SSDP)",
                 "Receive local device-discovery replies (mDNS/SSDP) on your network"},
         };

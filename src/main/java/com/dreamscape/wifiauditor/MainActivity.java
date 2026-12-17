@@ -3122,6 +3122,8 @@ public class MainActivity extends Activity {
         content.addView(screensHubCard());
         content.addView(tagged(historyCard(), "history"));
 
+        content.addView(tagged(monitoringCard(), "monitoring-alerts"));
+
         LinearLayout privacy = card();
         privacy.addView(text(t("الخصوصية باختصار", "Privacy in short"), 18, TEXT, true));
         addSpace(privacy, 4);
@@ -3154,6 +3156,121 @@ public class MainActivity extends Activity {
     }
 
 
+
+    /** Monitoring & alerts card (v4.9.0, parity stage 17): one clear
+     *  on/off action, plain-language status, detail on demand. */
+    private LinearLayout monitoringCard() {
+        LinearLayout c = card();
+        boolean enabled = prefs.getBoolean("monitor_enabled", false);
+        int interval = Monitoring.normalizeInterval(
+                prefs.getInt("monitor_interval_min", 60));
+        c.addView(text(t("المراقبة والتنبيهات", "Monitoring & alerts"), 18, TEXT, true));
+        addSpace(c, 4);
+        c.addView(text(t("لو فعّلتها، التطبيق هيتحقق كل فترة من آخر نتائج فحص عند أندرويد وينبهك لو لاحظ شبكة مارقة محتملة، أو انخفاض أمان شبكة معروفة، أو شبكة مفتوحة جديدة، أو هبوط درجة الأمان. كل حاجة على جهازك، ومفيش اكتشاف أجهزة صامت في الخلفية. أندرويد بيحدّ من الفحص في الخلفية، فالفحص بيقرأ أحدث نتائج محفوظة عنده.",
+                "When enabled, the app periodically checks the latest scan results Android holds and alerts you about a possible rogue AP, a known network's security dropping, a new open network, or a security-score drop. Everything stays on your device, and no silent background device discovery runs. Android limits background scans, so checks read its most recent cached results."),
+                14, MUTED, false));
+        addSpace(c, 8);
+        String lastCheck = prefs.getString("monitor_last_check", "");
+        c.addView(text(enabled
+                ? t("المراقبة شغالة — ", "Monitoring is on — ")
+                        + Monitoring.intervalLabel(interval, arabic)
+                        + (lastCheck.isEmpty()
+                            ? t("، ولسه مفيش فحص اتعمل.", ", no check has run yet.")
+                            : t("، آخر فحص: ", ", last check: ") + lastCheck)
+                        + t(". ساعات الهدوء ١١ بالليل–٧ الصبح: التنبيهات تتسجل من غير إشعار.",
+                            ". Quiet hours 23:00-07:00: alerts are recorded without a notification.")
+                : t("المراقبة مقفولة. فعّلها بس لو عايز تنبيهات.",
+                        "Monitoring is off. Turn it on only if you want alerts."),
+                14, enabled ? GOOD : MUTED, enabled));
+        addSpace(c, 10);
+        Button toggle = enabled
+                ? secondaryButton(t("إيقاف المراقبة", "Turn monitoring off"))
+                : primaryButton(t("تشغيل المراقبة والتنبيهات", "Turn on monitoring & alerts"));
+        toggle.setOnClickListener(v -> {
+            if (enabled) {
+                prefs.edit().putBoolean("monitor_enabled", false).apply();
+                MonitorReceiver.cancel(this);
+                Toast.makeText(this, t("اتوقفت المراقبة.", "Monitoring turned off."),
+                        Toast.LENGTH_SHORT).show();
+            } else {
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(new String[]{
+                            "android.permission.POST_NOTIFICATIONS"}, 4903);
+                }
+                StringBuilder ssids = new StringBuilder();
+                for (WirelessIntel.Bss b : wirelessBssList()) {
+                    if (b.ssid != null && !b.ssid.isEmpty()) {
+                        if (ssids.length() > 0) ssids.append('\n');
+                        ssids.append(b.ssid);
+                    }
+                }
+                prefs.edit().putBoolean("monitor_enabled", true)
+                        .putString("monitor_known_ssids", ssids.toString())
+                        .apply();
+                MonitorReceiver.schedule(this);
+                Toast.makeText(this, t("المراقبة اشتغلت. أول فحص بعد الفترة المختارة، أو اضغط «افحص دلوقتي».",
+                        "Monitoring is on. First check after the chosen interval, or tap Check now."),
+                        Toast.LENGTH_LONG).show();
+            }
+            buildShell();
+        });
+        c.addView(toggle, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        if (enabled) {
+            addSpace(c, 8);
+            Button intervalButton = secondaryButton(
+                    t("فترة الفحص: ", "Check interval: ")
+                            + Monitoring.intervalLabel(interval, arabic)
+                            + t(" (اضغط للتغيير)", " (tap to change)"));
+            intervalButton.setOnClickListener(v -> {
+                int[] options = Monitoring.INTERVALS_MINUTES;
+                int next = options[0];
+                for (int i = 0; i < options.length; i++) {
+                    if (options[i] == interval) {
+                        next = options[(i + 1) % options.length];
+                        break;
+                    }
+                }
+                prefs.edit().putInt("monitor_interval_min", next).apply();
+                MonitorReceiver.schedule(this);
+                buildShell();
+            });
+            c.addView(intervalButton, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+            addSpace(c, 8);
+            Button checkNow = secondaryButton(t("افحص دلوقتي", "Check now"));
+            checkNow.setOnClickListener(v -> {
+                java.util.List<Monitoring.Alert> fresh =
+                        MonitorReceiver.runCheck(this, prefs);
+                new AlertDialog.Builder(this)
+                        .setTitle(t("نتيجة الفحص", "Check result"))
+                        .setMessage(fresh.isEmpty()
+                                ? t("مفيش حاجة جديدة تستحق التنبيه.", "Nothing new worth alerting about.")
+                                : Monitoring.summaryText(fresh, arabic))
+                        .setPositiveButton(t("تمام", "OK"), null)
+                        .show();
+                buildShell();
+            });
+            c.addView(checkNow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        }
+        addSpace(c, 8);
+        Button history = secondaryButton(t("سجل التنبيهات", "Alert history"));
+        history.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(t("سجل التنبيهات", "Alert history"))
+                .setMessage(Monitoring.historyText(
+                        prefs.getString("monitor_history", ""), arabic))
+                .setPositiveButton(t("تمام", "OK"), null)
+                .setNeutralButton(t("مسح السجل", "Clear history"), (d, w) -> {
+                    prefs.edit().remove("monitor_history").apply();
+                    buildShell();
+                })
+                .show());
+        c.addView(history, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(UiModel.touchTargetDp(52))));
+        return c;
+    }
+
     /** Local error-log viewer (v4.8.0): view or clear, never sent. */
     private void showErrorLog() {
         new AlertDialog.Builder(this)
@@ -3177,6 +3294,7 @@ public class MainActivity extends Activity {
                 .setMessage(t("هيتمسح كل اللي التطبيق حافظه على الجهاز: الإعدادات، سجل الفحص، الأجهزة المعروفة، مسح التغطية، خطوط الأساس وسجل الأخطاء. مش هتقدر ترجعها إلا لو عندك نسخة احتياطية صدّرتها قبل كده.",
                         "Everything the app stored on this device will be deleted: settings, scan history, known devices, coverage survey, baselines and the error log. This cannot be undone unless you exported a backup first."))
                 .setPositiveButton(t("احذف الكل", "Delete everything"), (d, w) -> {
+                    MonitorReceiver.cancel(this);
                     prefs.edit().clear().apply();
                     proMode = false;
                     lightTheme = false;
