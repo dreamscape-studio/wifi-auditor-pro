@@ -1011,6 +1011,7 @@ public class MainActivity extends Activity {
         content.addView(tagged(connectionCard(), "connection"));
         content.addView(tagged(reconCard(), "recon"));
         content.addView(tagged(activeTestingCard(), "active-testing"));
+        content.addView(tagged(deviceFingerprintCard(), "device-fingerprint"));
         if (results.isEmpty()) {
             content.addView(tagged(historyCard(), "history"));
             return;
@@ -1469,6 +1470,116 @@ public class MainActivity extends Activity {
         c.addView(text(t("حدود: التعرض محلي فقط ولا يثبت الانكشاف على الإنترنت؛ العزل لا يُثبت من نقطة واحدة.",
                 "Limits: exposure is LAN-only and does not prove Internet exposure; isolation cannot be proven from one vantage point."),
                 12, MUTED, false));
+        return c;
+    }
+
+
+    private java.util.List<DeviceFingerprint.Evidence> fingerprintEvidence() {
+        java.util.List<DeviceFingerprint.Evidence> out = new ArrayList<>();
+        if (reconResult != null) {
+            for (NetworkRecon.Host h : reconResult.hosts) {
+                DeviceFingerprint.Evidence e = new DeviceFingerprint.Evidence(h.ip);
+                e.mac = h.mac;
+                e.vendor = h.mac.isEmpty() ? "" : VendorDb.lookup(h.mac);
+                e.gateway = h.gateway;
+                e.self = h.self;
+                e.openPorts.addAll(h.openPorts);
+                e.banners.addAll(h.banners.values());
+                if (!h.ssdpServer.isEmpty()) e.services.add(h.ssdpServer);
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    /** Device fingerprints + known-device registry (v4.4.0, parity 17). */
+    private LinearLayout deviceFingerprintCard() {
+        LinearLayout c = card();
+        c.addView(text(t("بصمة الأجهزة والسجل المعروف", "Device fingerprints & known registry"),
+                18, TEXT, true));
+        java.util.List<DeviceFingerprint.Evidence> hosts = fingerprintEvidence();
+        if (hosts.isEmpty()) {
+            c.addView(text(t("شغّل الاستطلاع المصرح به أولًا؛ التصنيف يبنى على أدلة مرصودة فقط.",
+                    "Run the authorized reconnaissance first; classification uses only observed evidence."),
+                    13, MUTED, false));
+            return c;
+        }
+        java.util.List<DeviceFingerprint.Known> registry = DeviceFingerprint.decodeRegistry(
+                prefs.getString("device_registry", ""));
+        java.util.Map<String, DeviceFingerprint.Known> byKey = new java.util.HashMap<>();
+        for (DeviceFingerprint.Known k : registry) byKey.put(k.key, k);
+        int unknownCount = 0;
+        for (DeviceFingerprint.Evidence e : hosts) {
+            DeviceFingerprint.Result r = DeviceFingerprint.classify(e);
+            DeviceFingerprint.Known known = byKey.get(DeviceFingerprint.deviceKey(e));
+            boolean isNew = known == null;
+            if (isNew) unknownCount++;
+            String name = known != null && !known.name.isEmpty() ? " «" + known.name + "»" : "";
+            c.addView(text(e.ip + name + " — " + r.type.label(arabic) + " (" + r.confidence
+                    + " " + r.score + ")" + (isNew
+                            ? t(" • جهاز جديد غير مسجل", " • NEW unregistered device")
+                            : t(" • معروف", " • known")),
+                    13, isNew ? WARN : TEXT, isNew));
+            if (!r.evidence.isEmpty()) {
+                c.addView(text("  " + t("الأدلة: ", "Evidence: ") + r.evidence, 12, MUTED, false));
+            }
+            String advice = r.type.advice(arabic);
+            if (!advice.isEmpty()) c.addView(text("  " + advice, 12, MUTED, false));
+        }
+        c.addView(text(t("أجهزة غير مسجلة: ", "Unregistered devices: ") + unknownCount
+                + t(" — النوع استنتاج من الأدلة وليس إثباتًا.",
+                        " — type is inferred from evidence, not proof."), 12, MUTED, false));
+        Button save = secondaryButton(t("حفظ الأجهزة الحالية كمعروفة",
+                "Save current devices as known"));
+        save.setOnClickListener(v -> {
+            DeviceFingerprint.Merge m = DeviceFingerprint.mergeRegistry(
+                    DeviceFingerprint.decodeRegistry(prefs.getString("device_registry", "")),
+                    fingerprintEvidence(), System.currentTimeMillis());
+            prefs.edit().putString("device_registry",
+                    DeviceFingerprint.encodeRegistry(m.registry)).apply();
+            Toast.makeText(this, t("تم الحفظ. أجهزة جديدة: ", "Saved. New devices: ")
+                    + m.newKeys.size(), Toast.LENGTH_SHORT).show();
+            showTab(1);
+        });
+        c.addView(save);
+        final EditText renameBox = new EditText(this);
+        renameBox.setHint(t("تسمية جهاز: 192.168.1.5=كاميرا الباب",
+                "Name a device: 192.168.1.5=Door camera"));
+        c.addView(renameBox);
+        Button rename = secondaryButton(t("حفظ اسم الجهاز", "Save device name"));
+        rename.setOnClickListener(v -> {
+            String raw = renameBox.getText() == null ? "" : renameBox.getText().toString();
+            int eq = raw.indexOf('=');
+            if (eq <= 0) {
+                Toast.makeText(this, t("الصيغة: IP=الاسم", "Format: IP=name"),
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String ip = raw.substring(0, eq).trim();
+            String name = raw.substring(eq + 1).trim();
+            java.util.List<DeviceFingerprint.Known> reg = DeviceFingerprint.decodeRegistry(
+                    prefs.getString("device_registry", ""));
+            boolean done = false;
+            for (DeviceFingerprint.Evidence e : fingerprintEvidence()) {
+                if (e.ip.equals(ip)) {
+                    done = DeviceFingerprint.rename(reg,
+                            DeviceFingerprint.deviceKey(e), name, null);
+                    break;
+                }
+            }
+            if (done) {
+                prefs.edit().putString("device_registry",
+                        DeviceFingerprint.encodeRegistry(reg)).apply();
+                Toast.makeText(this, t("تم حفظ الاسم.", "Name saved."),
+                        Toast.LENGTH_SHORT).show();
+                showTab(1);
+            } else {
+                Toast.makeText(this, t("احفظ الأجهزة كمعروفة أولًا ثم سمّها.",
+                        "Save devices as known first, then name them."),
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        c.addView(rename);
         return c;
     }
 
@@ -2960,6 +3071,7 @@ public class MainActivity extends Activity {
             b.append(AuditChecks.reportSection(dnsResult, httpResult, tlsResult, arabic, redact));
             b.append(ActiveTestingIntel.reportSection(activeHostExposures(),
                     dnsObservations(), arabic));
+            b.append(DeviceFingerprint.reportSection(fingerprintEvidence(), arabic));
             b.append(arabic
                     ? "\nحدود: تعريف الخدمة بالمنفذ تخمين ما لم يؤكده بانر؛ مراجع CVE لفئات معروفة ولا تؤكد قابلية جهاز للاستغلال؛ غياب الرد لا يثبت غياب الجهاز.\n"
                     : "\nLimitations: port-based service labels are guesses unless a banner confirms them; CVE references are vulnerability classes and do not confirm a device is exploitable; no answer does not prove a device is absent.\n");

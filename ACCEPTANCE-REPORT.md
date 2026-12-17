@@ -1,10 +1,23 @@
 # WiFi Auditor Pro — Acceptance Report
 
-Date: 2026-12-17. Version: 4.3.0 (versionCode 430).
+Date: 2026-12-17. Version: 4.4.0 (versionCode 440).
 Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
 Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
 (729,007 bytes, SHA-256
 f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.4.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 192/192 core tests (15 new: camera/router/printer/TV/IoT
+  fingerprints, lone-port stays UNKNOWN, TTL OS hint, null-safety,
+  MAC vs randomized-MAC registry keys, merge new-device detection,
+  rename + escaped round-trip, name/first-seen preservation, report
+  honesty limits); release+debug signed v2/v3 same key
+  (cert SHA-256 9a32b066...ca0), zipalign verified. Release 263,275 bytes
+  SHA-256 e4df71e60d86390b3c80eb1c1ee08d6ada896eebb7f8b510ec7b164c2d8c1041; debug 259,179 bytes SHA-256 8b90d72e1edc21f317c02d522e9a2449acbd27e1de591df4e203bf6cb2f41d54.
+- FAILED: none.
+- NOT RUN: real-phone test of the fingerprint card / registry on a live
+  network; hostname/mDNS evidence is not yet collected by recon (inputs
+  supported, recon currently supplies MAC/vendor/ports/banners/SSDP).
 
 ## v4.3.0 stage — PASSED / FAILED / NOT RUN
 - PASSED: 177/177 core tests (14 new: exposure ranking/score/categories/

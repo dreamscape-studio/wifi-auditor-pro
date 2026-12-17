@@ -491,6 +491,76 @@ System.out.println("PASS " + name);
                 && ActiveTestingIntel.assessSegmentation(null).hostCount == 0,
                 "active-testing null-safe");
 
+
+        // Device fingerprints + known registry (v4.4.0, parity 17)
+        DeviceFingerprint.Evidence cam = new DeviceFingerprint.Evidence("192.168.1.50");
+        cam.hostname = "ipcam-front"; cam.vendor = "Hangzhou Hikvision Digital";
+        cam.openPorts.add(554);
+        DeviceFingerprint.Result camR = DeviceFingerprint.classify(cam);
+        check(camR.type == DeviceFingerprint.Type.CAMERA
+                && camR.confidence.equals("HIGH") && camR.evidence.size() >= 3,
+                "camera fingerprint high confidence with evidence");
+        DeviceFingerprint.Evidence gw = new DeviceFingerprint.Evidence("192.168.1.1");
+        gw.gateway = true; gw.openPorts.add(53); gw.openPorts.add(80);
+        check(DeviceFingerprint.classify(gw).type == DeviceFingerprint.Type.ROUTER,
+                "gateway fingerprint router");
+        DeviceFingerprint.Evidence prn = new DeviceFingerprint.Evidence("192.168.1.60");
+        prn.openPorts.add(9100); prn.services.add("_ipp._tcp");
+        check(DeviceFingerprint.classify(prn).type == DeviceFingerprint.Type.PRINTER,
+                "printer fingerprint from port+ipp service");
+        DeviceFingerprint.Evidence tv = new DeviceFingerprint.Evidence("192.168.1.70");
+        tv.hostname = "livingroom-tv"; tv.openPorts.add(8008);
+        check(DeviceFingerprint.classify(tv).type == DeviceFingerprint.Type.TV_MEDIA,
+                "tv fingerprint hostname+cast port");
+        DeviceFingerprint.Evidence bare = new DeviceFingerprint.Evidence("192.168.1.99");
+        bare.openPorts.add(80);
+        DeviceFingerprint.Result bareR = DeviceFingerprint.classify(bare);
+        check(bareR.type == DeviceFingerprint.Type.UNKNOWN
+                && bareR.confidence.equals("NONE") && bareR.evidence.isEmpty(),
+                "single web port stays unknown, no fake evidence");
+        DeviceFingerprint.Evidence win = new DeviceFingerprint.Evidence("192.168.1.80");
+        win.hostname = "desktop-nero"; win.ttl = 128; win.openPorts.add(3389);
+        DeviceFingerprint.Result winR = DeviceFingerprint.classify(win);
+        check(winR.type == DeviceFingerprint.Type.COMPUTER
+                && winR.osHint.equals("windows-like"), "computer + windows ttl hint");
+        DeviceFingerprint.Evidence iot = new DeviceFingerprint.Evidence("192.168.1.90");
+        iot.hostname = "tuya-plug"; iot.openPorts.add(1883);
+        check(DeviceFingerprint.classify(iot).type == DeviceFingerprint.Type.SMART_HOME,
+                "iot fingerprint hostname+mqtt");
+        check(DeviceFingerprint.classify(null).type == DeviceFingerprint.Type.UNKNOWN,
+                "fingerprint null-safe");
+        DeviceFingerprint.Evidence macDev = new DeviceFingerprint.Evidence("192.168.1.50");
+        macDev.mac = "44:19:B6:01:02:03";
+        check(DeviceFingerprint.deviceKey(macDev).equals("mac:4419B6010203"),
+                "registry key from real mac");
+        DeviceFingerprint.Evidence randMac = new DeviceFingerprint.Evidence("192.168.1.51");
+        randMac.mac = "02:11:22:33:44:55"; randMac.hostname = "Phone";
+        check(DeviceFingerprint.deviceKey(randMac).startsWith("ip:192.168.1.51"),
+                "randomized mac falls back to weaker ip key");
+        DeviceFingerprint.Merge merge1 = DeviceFingerprint.mergeRegistry(
+                java.util.Collections.emptyList(),
+                java.util.Arrays.asList(cam, gw), 1000L);
+        check(merge1.newKeys.size() == 2 && merge1.registry.size() == 2,
+                "first merge: both devices new");
+        check(DeviceFingerprint.rename(merge1.registry,
+                DeviceFingerprint.deviceKey(cam), "كاميرا|الباب", "note\nline"),
+                "rename known device");
+        String encoded = DeviceFingerprint.encodeRegistry(merge1.registry);
+        java.util.List<DeviceFingerprint.Known> decoded =
+                DeviceFingerprint.decodeRegistry(encoded + "\ngarbage-line");
+        check(decoded.size() == 2 && decoded.get(0).name.equals("كاميرا|الباب")
+                && decoded.get(0).note.equals("note\nline"),
+                "registry round trip with escaping, garbage skipped");
+        DeviceFingerprint.Merge merge2 = DeviceFingerprint.mergeRegistry(decoded,
+                java.util.Arrays.asList(cam, tv), 2000L);
+        check(merge2.newKeys.size() == 1 && merge2.registry.size() == 3
+                && merge2.registry.get(0).name.equals("كاميرا|الباب")
+                && merge2.registry.get(0).firstSeen == 1000L
+                && merge2.registry.get(0).lastSeen == 2000L,
+                "second merge: one new, name/first-seen preserved");
+        check(DeviceFingerprint.reportSection(java.util.Arrays.asList(cam), false)
+                .contains("not proof"), "fingerprint report honesty limits");
+
         System.out.println("ALL " + passed + " TESTS PASSED");
     }
 }

@@ -5,6 +5,24 @@ keep developing, improving and fixing continuously. A daily improvement run
 reviews the app, ships one meaningful verified improvement or fix when ready,
 and stays silent when there is nothing real to deliver.
 
+## 4.4.0 — 2026-12-17
+- DEVICE FINGERPRINT DATABASE (parity stage 17): offline inference of
+  device type (router/printer/camera/NAS/TV-media/phone/computer/console/
+  smart-home/server) from hostname patterns, vendor/OUI, open-port
+  signatures, banners, SSDP/mDNS service strings and TTL OS hint; every
+  result carries evidence codes + HIGH/MEDIUM/LOW confidence and is
+  labelled inferred-not-proof (a lone web port stays UNKNOWN). Per-type
+  defensive advice, bilingual card in Analyze tab + report section.
+- Known-device registry: save observed devices as known (stable MAC key,
+  weaker ip: key when MAC is randomized/unreadable), new/unregistered
+  device alerts, user naming per device (IP=name), first/last-seen
+  preserved across merges, escaped encode/decode. `DeviceFingerprint.java`.
+- Untouched 4.3.0 backup: `backups/source-4.3.0-untouched.zip`.
+- 192/192 core tests passed; release signed (v2/v3, same key) and
+  zipaligned. Release APK 263,275 bytes, SHA-256 e4df71e60d86390b3c80eb1c1ee08d6ada896eebb7f8b510ec7b164c2d8c1041.
+  Debug APK 259,179 bytes, SHA-256 8b90d72e1edc21f317c02d522e9a2449acbd27e1de591df4e203bf6cb2f41d54.
+  NOT RUN: real-phone test.
+
 ## 4.3.0 — 2026-12-17
 - ACTIVE TESTING DEPTH (roadmap stage): LAN-visible firewall/service
   exposure ranking per host (management/file-sharing/database/IoT-media/
