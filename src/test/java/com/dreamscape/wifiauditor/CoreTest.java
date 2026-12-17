@@ -561,6 +561,54 @@ System.out.println("PASS " + name);
         check(DeviceFingerprint.reportSection(java.util.Arrays.asList(cam), false)
                 .contains("not proof"), "fingerprint report honesty limits");
 
+        // ---- Channel & coverage visuals (v4.5.0, parity 18) ----
+        java.util.List<ChannelVisuals.Span> spans = java.util.Arrays.asList(
+                new ChannelVisuals.Span("Home", 2412, 20, -45),
+                new ChannelVisuals.Span("Neighbor", 2417, 20, -50),
+                new ChannelVisuals.Span("Far5", 5180, 80, -60));
+        check(ChannelVisuals.spansForBand(spans, "2.4 GHz").size() == 2
+                && ChannelVisuals.spansForBand(spans, "6 GHz").isEmpty(),
+                "spans grouped by band");
+        check(ChannelVisuals.centerMhz("2.4 GHz", 6) == 2437
+                && ChannelVisuals.centerMhz("5 GHz", 36) == 5180
+                && ChannelVisuals.centerMhz("6 GHz", 5) == 5975,
+                "channel center frequencies");
+        check(ChannelVisuals.channelLoad(spans, 2412, 20) > 0.7
+                && ChannelVisuals.channelLoad(spans, 2462, 20) == 0,
+                "overlap load high on busy ch1, zero on empty ch11");
+        ChannelVisuals.ChannelAdvice adv24 = ChannelVisuals.adviseBand(spans, "2.4 GHz");
+        check(adv24 != null && adv24.bestChannel == 6 && adv24.worstChannel == 1,
+                "2.4 advice picks empty channel 6 (11 also empty)");
+        check(ChannelVisuals.adviseBand(spans, "6 GHz") == null
+                && ChannelVisuals.adviseBand(null, "5 GHz") == null,
+                "advice null for empty band, null-safe");
+        java.util.List<SurveyStore.Sample> survey = java.util.Arrays.asList(
+                new SurveyStore.Sample(1000, "غرفة النوم", "Home", "aa", -82, 2412, 1, 80),
+                new SurveyStore.Sample(2000, "غرفة النوم", "Home", "aa", -78, 2412, 1, 80),
+                new SurveyStore.Sample(1500, "الصالة", "Home", "aa", -45, 2412, 1, 80));
+        java.util.List<ChannelVisuals.Cell> cells = ChannelVisuals.heatmapCells(survey);
+        check(cells.size() == 2 && cells.get(0).avgLevel == -80 && cells.get(0).bucket == 3
+                && cells.get(1).bucket == 0, "heatmap cells avg + buckets, first-seen order");
+        check(ChannelVisuals.gridColumns(1) == 1 && ChannelVisuals.gridColumns(4) == 2
+                && ChannelVisuals.gridColumns(9) == 3 && ChannelVisuals.gridColumns(20) == 4,
+                "heatmap grid columns");
+        ChannelVisuals.Trend trend = ChannelVisuals.signalTrend(survey, "غرفة النوم");
+        check(trend != null && trend.points == 2 && trend.deltaDb == 4 && trend.avgLevel == -80,
+                "signal trend delta/avg");
+        check(ChannelVisuals.signalTrend(survey, "nowhere") == null
+                && ChannelVisuals.signalTrend(null, null) == null, "trend null-safe");
+        java.util.List<String> advice = ChannelVisuals.placementAdvice(cells, false);
+        check(advice.size() >= 2 && advice.get(0).contains("غرفة النوم")
+                && advice.toString().contains("not coordinates"),
+                "placement advice names weakest place + honesty note");
+        check(ChannelVisuals.placementAdvice(java.util.Collections.emptyList(), false)
+                .get(0).contains("No site-survey"), "placement advice empty state");
+        String cvReport = ChannelVisuals.reportSection(spans, survey, false);
+        check(cvReport.contains("least-loaded channel 6")
+                && cvReport.contains("not a floor plan")
+                && cvReport.contains("not measured airtime"),
+                "channel visuals report honesty limits");
+
         System.out.println("ALL " + passed + " TESTS PASSED");
     }
 }

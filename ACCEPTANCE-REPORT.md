@@ -1,10 +1,21 @@
 # WiFi Auditor Pro — Acceptance Report
 
-Date: 2026-12-17. Version: 4.4.0 (versionCode 440).
+Date: 2026-12-17. Version: 4.5.0 (versionCode 450).
 Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
 Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
 (729,007 bytes, SHA-256
 f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.5.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 204/204 core tests (12 new: band span grouping, channel centre
+  frequencies, overlap load busy-vs-empty, least-loaded advice, empty-band
+  null, heatmap avg/buckets/order, grid columns, signal trend, placement
+  advice + honesty note, empty state, report limits); release+debug signed
+  v2/v3 same key (cert SHA-256 9a32b066...ca0), zipalign verified. Release
+  271,467 bytes SHA-256 7731dd7f7728bc69bf5fa2b6070a8b32a05f9f38e677792d0fda8b4b51643027;
+  debug 267,371 bytes SHA-256 c8dfa8019cabeecaa6f42504452e438e421135188b64720a7ca1e87590233d62.
+- FAILED: none.
+- NOT RUN: real-phone test of spectrum graph / heatmap rendering.
 
 ## v4.4.0 stage — PASSED / FAILED / NOT RUN
 - PASSED: 192/192 core tests (15 new: camera/router/printer/TV/IoT

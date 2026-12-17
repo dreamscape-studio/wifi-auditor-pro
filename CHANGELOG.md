@@ -5,6 +5,24 @@ keep developing, improving and fixing continuously. A daily improvement run
 reviews the app, ships one meaningful verified improvement or fix when ready,
 and stays silent when there is nothing real to deliver.
 
+## 4.5.0 — 2026-12-17
+- CHANNEL & COVERAGE VISUALS (parity stage 18): per-band (2.4/5/6 GHz)
+  channel spectrum graph — each observed AP drawn as a trapezoid over
+  its real channel width, height from real signal level, candidate
+  channel ticks; signal-weighted overlap load with least/most-loaded
+  channel advice per band (labelled estimate, not measured airtime).
+- Coverage heatmap grid from site-survey places (avg/min/max, colour
+  buckets, first-seen order — explicitly a labelled grid of user-named
+  places, NOT a floor plan), AP-placement advice naming the weakest
+  measured place, and signal-over-time trend. Bilingual card in Analyze
+  tab + report section. `ChannelVisuals.java`, `SpectrumView.java`,
+  `HeatmapView.java`.
+- Untouched 4.4.0 backup: `backups/source-4.4.0-untouched.zip`.
+- 204/204 core tests passed; release signed (v2/v3, same key) and
+  zipaligned. Release APK 271,467 bytes, SHA-256 7731dd7f7728bc69bf5fa2b6070a8b32a05f9f38e677792d0fda8b4b51643027.
+  Debug APK 267,371 bytes, SHA-256 c8dfa8019cabeecaa6f42504452e438e421135188b64720a7ca1e87590233d62.
+  NOT RUN: real-phone test.
+
 ## 4.4.0 — 2026-12-17
 - DEVICE FINGERPRINT DATABASE (parity stage 17): offline inference of
   device type (router/printer/camera/NAS/TV-media/phone/computer/console/

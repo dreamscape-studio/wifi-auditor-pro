@@ -1019,6 +1019,7 @@ public class MainActivity extends Activity {
         content.addView(findingsCard());
         content.addView(tagged(wirelessIntelCard(), "wireless-intel"));
         content.addView(securityChartCard());
+        content.addView(tagged(channelVisualsCard(), "channel-visuals"));
 
         LinearLayout c24 = card();
         c24.addView(text("2.4 GHz", 18, TEXT, true));
@@ -1580,6 +1581,70 @@ public class MainActivity extends Activity {
             }
         });
         c.addView(rename);
+        return c;
+    }
+
+    private java.util.List<ChannelVisuals.Span> channelSpans() {
+        java.util.List<ChannelVisuals.Span> out = new ArrayList<>();
+        for (ScanResult r : results) {
+            int width;
+            switch (r.channelWidth) {
+                case ScanResult.CHANNEL_WIDTH_40MHZ: width = 40; break;
+                case ScanResult.CHANNEL_WIDTH_80MHZ: width = 80; break;
+                case ScanResult.CHANNEL_WIDTH_160MHZ:
+                case ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ: width = 160; break;
+                default: width = 20;
+            }
+            out.add(new ChannelVisuals.Span(r.SSID, r.frequency, width, r.level));
+        }
+        return out;
+    }
+
+    /** Channel spectrum + coverage heatmap + placement (v4.5.0, parity 18). */
+    private LinearLayout channelVisualsCard() {
+        LinearLayout c = card();
+        c.addView(text(t("رسم القنوات وخريطة التغطية", "Channel spectrum & coverage map"), 18, TEXT, true));
+        java.util.List<ChannelVisuals.Span> spans = channelSpans();
+        int[] palette = {BLUE, GOOD, WARN, DANGER,
+                Color.rgb(150, 110, 255), Color.rgb(255, 130, 180), Color.rgb(0, 200, 200)};
+        for (String band : new String[]{"2.4 GHz", "5 GHz", "6 GHz"}) {
+            java.util.List<ChannelVisuals.Span> inBand = ChannelVisuals.spansForBand(spans, band);
+            if (inBand.isEmpty()) continue;
+            c.addView(text(band + " — " + inBand.size() + " " + t("شبكة", "APs"), 15, TEXT, true));
+            c.addView(new SpectrumView(this, inBand, band, palette, TEXT,
+                    t("رسم طيف قنوات ", "Channel spectrum graph ") + band));
+            ChannelVisuals.ChannelAdvice a = ChannelVisuals.adviseBand(spans, band);
+            if (a != null) {
+                c.addView(text(t("أقل قناة ازدحامًا: ", "Least-loaded channel: ") + a.bestChannel
+                        + t(" • الأكثر ازدحامًا: ", " • most-loaded: ") + a.worstChannel
+                        + t(" (حمل تقديري من الإشارة والتداخل، ليس قياس بث فعلي)",
+                             " (load estimated from signal+overlap, not measured airtime)"),
+                        13, MUTED, false));
+            }
+        }
+        java.util.List<SurveyStore.Sample> samples =
+                SurveyStore.parse(prefs.getString("survey_samples", ""));
+        java.util.List<ChannelVisuals.Cell> cells = ChannelVisuals.heatmapCells(samples);
+        c.addView(text(t("خريطة تغطية الأماكن المسجلة", "Recorded-places coverage grid"), 15, TEXT, true));
+        if (cells.isEmpty()) {
+            c.addView(text(t("سجّل قياسات من تبويب المسح الموقعي لتظهر الخريطة هنا.",
+                    "Record measurements in the Survey tab and the grid appears here."), 13, MUTED, false));
+        } else {
+            c.addView(new HeatmapView(this, cells,
+                    t("شبكة تغطية الأماكن المسجلة", "Recorded places coverage grid")));
+            c.addView(text(t("شبكة أماكن بأسماء كتبتها أنت، ليست مخططًا للمكان.",
+                    "A grid of places you named, not a floor plan."), 12, MUTED, false));
+            for (String line : ChannelVisuals.placementAdvice(cells, arabic)) {
+                c.addView(text("• " + line, 13, MUTED, false));
+            }
+            ChannelVisuals.Trend trend = ChannelVisuals.signalTrend(samples, null);
+            if (trend != null && trend.points > 1) {
+                c.addView(text(t("اتجاه الإشارة عبر القياسات: ", "Signal trend across measurements: ")
+                        + trend.firstLevel + " ← " + trend.lastLevel + " dBm ("
+                        + (trend.deltaDb >= 0 ? "+" : "") + trend.deltaDb + " dB, "
+                        + t("متوسط ", "avg ") + trend.avgLevel + " dBm)", 13, MUTED, false));
+            }
+        }
         return c;
     }
 
@@ -3072,6 +3137,8 @@ public class MainActivity extends Activity {
             b.append(ActiveTestingIntel.reportSection(activeHostExposures(),
                     dnsObservations(), arabic));
             b.append(DeviceFingerprint.reportSection(fingerprintEvidence(), arabic));
+            b.append(ChannelVisuals.reportSection(channelSpans(),
+                    SurveyStore.parse(prefs.getString("survey_samples", "")), arabic));
             b.append(arabic
                     ? "\nحدود: تعريف الخدمة بالمنفذ تخمين ما لم يؤكده بانر؛ مراجع CVE لفئات معروفة ولا تؤكد قابلية جهاز للاستغلال؛ غياب الرد لا يثبت غياب الجهاز.\n"
                     : "\nLimitations: port-based service labels are guesses unless a banner confirms them; CVE references are vulnerability classes and do not confirm a device is exploitable; no answer does not prove a device is absent.\n");
