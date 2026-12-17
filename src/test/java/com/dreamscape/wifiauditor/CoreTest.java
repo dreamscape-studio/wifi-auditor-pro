@@ -1,0 +1,422 @@
+package com.dreamscape.wifiauditor;
+
+public class CoreTest {
+    private static int passed = 0;
+
+    private static void check(boolean condition, String name) {
+        if (!condition) throw new AssertionError("FAILED: " + name);
+        passed++;
+System.out.println("PASS " + name);
+    }
+
+    public static void main(String[] args) {
+        check(AuditEngine.analyze("[ESS]").open, "open network detected");
+        check(AuditEngine.analyze("[WEP][ESS]").score <= 15, "WEP critical");
+        check(AuditEngine.analyze("[WPA2-PSK-CCMP][ESS]").security.equals("WPA2"), "WPA2 detected");
+        check(AuditEngine.analyze("[WPA3-SAE-CCMP][ESS]").score >= 95, "WPA3 strong");
+        check(AuditEngine.analyze("[WPA2-PSK-CCMP][WPA3-SAE-CCMP][ESS]").transition, "transition detected");
+        check(AuditEngine.analyze("[WPA2-PSK-CCMP][WPS][ESS]").wps, "WPS warning detected");
+        check(AuditEngine.analyze("[WPA2-PSK-TKIP][ESS]").score < AuditEngine.analyze("[WPA2-PSK-CCMP][ESS]").score,
+                "TKIP penalized");
+        check(AuditEngine.channelFromFrequency(2412) == 1, "2.4 GHz channel 1");
+        check(AuditEngine.channelFromFrequency(2437) == 6, "2.4 GHz channel 6");
+        check(AuditEngine.channelFromFrequency(5180) == 36, "5 GHz channel 36");
+        check(AuditEngine.band(5955).equals("6 GHz"), "6 GHz band");
+
+        check(PasswordStrength.evaluate("password123", false).score <= 10, "common password rejected");
+        check(PasswordStrength.evaluate("01001234567", false).score <= 42, "phone-like password weak");
+        check(PasswordStrength.evaluate("Amber-Harbor-Cedar-Orbit-42!", false).score >= 85,
+                "long passphrase strong");
+        check(PasswordStrength.evaluate("", true).score == 0, "empty password zero");
+
+        check(VendorDb.recordCount() > 10000, "vendor database loaded");
+        String vendor = VendorDb.lookup("00:0C:42:00:00:01");
+        check(vendor.toLowerCase().contains("mikrotik"), "MikroTik OUI lookup: " + vendor);
+        check(VendorDb.lookup("FF:FF:FF:00:00:01").startsWith("Unknown"), "unknown/local OUI handled");
+        check(AuditEngine.analyze("[OWE][ESS]").security.equals("OWE"), "OWE detected");
+
+        java.util.List<AdvancedAudit.NetworkInfo> nets = java.util.Arrays.asList(
+                new AdvancedAudit.NetworkInfo("Home", "AA:AA:AA:00:00:01", "TP-Link", "WPA3", 96, "5 GHz", 36, 5180, -45),
+                new AdvancedAudit.NetworkInfo("Home", "BB:BB:BB:00:00:02", "Unknown", "Open", 5, "2.4 GHz", 6, 2437, -40),
+                new AdvancedAudit.NetworkInfo("Office", "CC:CC:CC:00:00:03", "Cisco", "WPA2", 82, "5 GHz", 44, 5220, -60));
+        check(AdvancedAudit.suspiciousCount(nets) == 1, "open clone SSID flagged");
+        check(AdvancedAudit.toCsv(nets).contains("\"Home\",\"AA:AA:AA:00:00:01\""), "CSV export");
+        check(AdvancedAudit.toJson(nets, "2026-12-17").contains("\"security\": \"WPA3\""), "JSON export");
+        java.util.List<AdvancedAudit.NetworkInfo> formula = java.util.Collections.singletonList(
+                new AdvancedAudit.NetworkInfo("=2+2", "AA:AA:AA:00:00:09", "Test", "WPA2", 80, "5 GHz", 36, 5180, -50));
+        check(AdvancedAudit.toCsv(formula).contains("\"'=2+2\""), "CSV formula injection neutralized");
+        int[] diff = AdvancedAudit.snapshotDiff(
+                AdvancedAudit.parseBssids("AA:AA:AA:00:00:01,DD:DD:DD:00:00:04"), nets);
+        check(diff[0] == 2 && diff[1] == 1, "snapshot diff");
+        check(AdvancedAudit.wifiQrPayload("Home;5G", "p:a\\ss", "WPA", false)
+                .equals("WIFI:T:WPA;S:Home\\;5G;P:p\\:a\\\\ss;;"), "Wi-Fi QR payload escaping");
+
+        check(CapabilityIntel.generation("[802.11AX][WPA3-SAE-CCMP]", 5955).equals("Wi-Fi 6E"),
+                "Wi-Fi 6E generation");
+        check(CapabilityIntel.pmf("[WPA3-SAE-CCMP][MFPR]").equals("Required"), "PMF required");
+        check(CapabilityIntel.ciphers("[WPA2-PSK-CCMP]").contains("CCMP/AES"), "cipher parsing");
+        check(CapabilityIntel.akms("[WPA3-SAE-CCMP]").contains("SAE"), "AKM parsing");
+        check(CapabilityIntel.interferenceScore(3, 2, 40, 24) > 80, "interference index");
+
+        java.util.List<SurveyStore.Sample> samples = java.util.Arrays.asList(
+                new SurveyStore.Sample(1, "Living room", "Home", "AA:AA:AA:00:00:01", -50, 5180, 36, 96),
+                new SurveyStore.Sample(2, "Living room", "Home", "AA:AA:AA:00:00:01", -60, 5180, 36, 96),
+                new SurveyStore.Sample(3, "Office", "Home", "AA:AA:AA:00:00:01", -78, 2437, 6, 82));
+        check(SurveyStore.parse(SurveyStore.encodeAll(samples)).size() == 3, "survey round trip");
+        check(SurveyStore.byLocation(samples).get("Living room")[0] == 2, "survey aggregation");
+        check(SurveyStore.csv(samples).contains("\"Living room\""), "survey CSV");
+
+        check(AuditEngine.analyze("[RSN-SAE-CCMP][ESS]").security.equals("WPA3"),
+                "RSN-SAE is WPA3-only, not transition");
+        check(!AuditEngine.analyze("[RSN-SAE-CCMP][ESS]").transition,
+                "RSN-SAE has no transition flag");
+        check(AuditEngine.analyze("[RSN-PSK-CCMP][RSN-SAE-CCMP][ESS]").security.equals("WPA2/WPA3"),
+                "RSN PSK+SAE transition");
+        check(AuditEngine.analyze("[WPA2-PSK-CCMP][WPA3-SAE-CCMP][ESS]").transition,
+                "explicit WPA2/WPA3 transition");
+        check(AuditEngine.analyze("[RSN-OWE-CCMP][ESS]").security.equals("OWE"),
+                "RSN-OWE is OWE, not WPA2");
+        check(AuditEngine.analyze("[RSN-EAP-CCMP][ESS]").security.equals("WPA2-Enterprise"),
+                "RSN-EAP enterprise");
+        check(AuditEngine.analyze("[RSN-CCMP][ESS]").security.equals("RSN"),
+                "generic RSN stays unclassified");
+        check(AuditEngine.channelFromFrequency(5955) == 1, "6 GHz channel 1");
+        check(AuditEngine.channelFromFrequency(7115) == 233, "6 GHz channel 233");
+        check(AuditEngine.channelFromFrequency(5900) == -1, "5900 MHz is not a Wi-Fi channel");
+        check(AuditEngine.band(5924).equals("5 GHz"), "below 5925 is not 6 GHz band");
+        check(AuditEngine.band(5955).equals("6 GHz"), "5955 is 6 GHz band");
+        check(AdvancedAudit.csvCell(" =2+2").contains("\"' =2+2\""), "CSV leading-space formula neutralized");
+        check(AdvancedAudit.csvCell("Home\u0000Net").equals("\"HomeNet\""), "CSV control chars stripped");
+        check(AdvancedAudit.toJson(java.util.Collections.singletonList(
+                new AdvancedAudit.NetworkInfo("A\u2028B", "AA", "V", "WPA3", 96, "6 GHz", 1, 5955, -40)),
+                "2026-12-17").contains("A\\u2028B"), "JSON line separator escaped");
+
+        java.util.List<AdvancedAudit.NetworkInfo> findingNets = java.util.Arrays.asList(
+                new AdvancedAudit.NetworkInfo("OpenNet", "AA:AA:AA:00:00:01", "Test", "Open", 5, "2.4 GHz", 6, 2437, -45),
+                new AdvancedAudit.NetworkInfo("OldNet", "BB:BB:BB:00:00:02", "Test", "WPA2", 60, "2.4 GHz", 1, 2412, -55),
+                new AdvancedAudit.NetworkInfo("NewNet", "CC:CC:CC:00:00:03", "Test", "WPA3", 96, "6 GHz", 1, 5955, -50));
+        java.util.List<FindingEngine.Finding> findings = FindingEngine.analyze(findingNets,
+                java.util.Arrays.asList("[ESS]", "[WPA2-PSK-TKIP][WPS][ESS]", "[RSN-SAE-CCMP][ESS]"));
+        int[] sev = FindingEngine.severityCounts(findings);
+        check(sev[0] >= 1, "critical finding for open network");
+        check(sev[1] >= 2, "high findings for WPS/TKIP");
+        check(findings.get(0).severity == FindingEngine.Severity.CRITICAL, "findings sorted by severity");
+        boolean hasCve = false;
+        for (FindingEngine.Finding f : findings) if (f.cveReference.contains("CVE-")) hasCve = true;
+        check(hasCve, "CVE class reference present");
+        check(FindingEngine.decodeCounts(FindingEngine.encodeCounts(sev))[0] == sev[0],
+                "baseline counts round trip");
+        String profReport = FindingEngine.reportSection(findings, false, "2026-12-17 scan", new int[]{2, 3, 1, 0});
+        check(profReport.contains("Professional findings") && profReport.contains("Evidence:")
+                && profReport.contains("Before/after"), "professional report section");
+
+
+        // NetworkRecon: authorized private-subnet limits and risk logic
+        check(NetworkRecon.parseIp("192.168.1.1") > 0, "parse private ip");
+        check(NetworkRecon.parseIp("999.1.1.1") == -1, "reject invalid ip");
+        check(NetworkRecon.isPrivate(NetworkRecon.parseIp("10.0.0.5")), "10/8 private");
+        check(NetworkRecon.isPrivate(NetworkRecon.parseIp("172.16.0.5")), "172.16/12 private");
+        check(!NetworkRecon.isPrivate(NetworkRecon.parseIp("172.32.0.5")), "172.32 public");
+        check(!NetworkRecon.isPrivate(NetworkRecon.parseIp("8.8.8.8")), "public refused");
+        check(NetworkRecon.hostsInSubnet(NetworkRecon.parseIp("192.168.1.10"),
+                NetworkRecon.parseIp("255.255.255.0")).size() == 254, "/24 has 254 hosts");
+        check(NetworkRecon.hostsInSubnet(NetworkRecon.parseIp("8.8.8.8"),
+                NetworkRecon.parseIp("255.255.255.0")).isEmpty(), "public subnet refused");
+        check(NetworkRecon.hostsInSubnet(NetworkRecon.parseIp("10.0.0.10"),
+                NetworkRecon.parseIp("255.0.0.0")).isEmpty(), "oversized subnet refused");
+        check(NetworkRecon.hostsInSubnet(NetworkRecon.parseIp("192.168.1.10"),
+                NetworkRecon.parseIp("255.255.0.255")).isEmpty(), "non-contiguous mask refused");
+        check(NetworkRecon.serviceName(23).equals("Telnet"), "telnet identified");
+        check(NetworkRecon.riskFor(23, false) == FindingEngine.Severity.HIGH, "telnet high risk");
+        check(NetworkRecon.riskFor(443, false) == null, "https informational");
+        check(NetworkRecon.riskFor(80, true) == FindingEngine.Severity.MEDIUM, "gateway http medium");
+        check(NetworkRecon.parseArp("IP address HW type Flags HW address Mask Device\n"
+                + "192.168.1.1 0x1 0x2 aa:bb:cc:dd:ee:ff * wlan0\n"
+                + "192.168.1.2 0x1 0x0 00:00:00:00:00:00 * wlan0\n")
+                .get("192.168.1.1").equals("AA:BB:CC:DD:EE:FF"), "arp parse");
+        check(NetworkRecon.parseSsdpServer("HTTP/1.1 200 OK\r\nSERVER: Linux UPnP/1.0 Router\r\n\r\n")
+                .equals("Linux UPnP/1.0 Router"), "ssdp server parse");
+        NetworkRecon.Result recon = new NetworkRecon.Result();
+        recon.subnet = "192.168.1.0/24";
+        recon.scannedAddresses = 254;
+        String reconReport = NetworkRecon.reportSection(recon, false, true);
+        check(reconReport.contains("[subnet hidden]"), "recon report redacts subnet");
+
+
+        // v3.3.0: banners, profiles, device diff, router checks
+        check(NetworkRecon.sanitizeBanner("SSH-2.0-OpenSSH\r\nBad\u0001").equals("SSH-2.0-OpenSSH"),
+                "banner sanitized");
+        check(NetworkRecon.bannerConfirms(22, "SSH-2.0-OpenSSH_9.6"), "ssh banner confirms");
+        check(!NetworkRecon.bannerConfirms(22, "220 hello"), "wrong banner does not confirm");
+        check(NetworkRecon.bannerConfirms(110, "+OK POP3 ready"), "pop3 banner confirms");
+        check(NetworkRecon.portsForProfile(0).length == 11, "quick profile ports");
+        check(NetworkRecon.portsForProfile(2).length > NetworkRecon.portsForProfile(1).length,
+                "extended profile larger");
+        check(NetworkRecon.serviceName(7547).contains("TR-069"), "tr069 identified");
+        check(NetworkRecon.riskFor(2375, false) == FindingEngine.Severity.HIGH, "docker api high");
+        java.util.Set<String> prevKeys = new java.util.HashSet<>(
+                java.util.Arrays.asList("ip:192.168.1.1", "ip:192.168.1.5"));
+        NetworkRecon.Result recon2 = new NetworkRecon.Result();
+        java.util.List<java.util.List<String>> deviceDiffResult =
+                NetworkRecon.deviceDiff(prevKeys, recon2.hosts);
+        check(deviceDiffResult.get(1).size() == 2, "missing devices detected");
+        byte[] dnsQuery = AuditChecks.buildDnsQuery(0x1234, "example.com");
+        check(dnsQuery.length == 29 && (dnsQuery[0] & 0xff) == 0x12, "dns query built");
+        byte[] dnsResp = new byte[64];
+        dnsResp[0] = 0x12; dnsResp[1] = 0x34;
+        dnsResp[2] = (byte) 0x81; dnsResp[3] = (byte) 0x80;
+        dnsResp[5] = 1; dnsResp[7] = 1;
+        int pos = 12;
+        dnsResp[pos++] = 7;
+        for (char ch : "example".toCharArray()) dnsResp[pos++] = (byte) ch;
+        dnsResp[pos++] = 3;
+        for (char ch : "com".toCharArray()) dnsResp[pos++] = (byte) ch;
+        dnsResp[pos++] = 0;
+        dnsResp[pos++] = 0; dnsResp[pos++] = 1; dnsResp[pos++] = 0; dnsResp[pos++] = 1;
+        dnsResp[pos++] = (byte) 0xc0; dnsResp[pos++] = 0x0c;
+        dnsResp[pos++] = 0; dnsResp[pos++] = 1; dnsResp[pos++] = 0; dnsResp[pos++] = 1;
+        dnsResp[pos++] = 0; dnsResp[pos++] = 0; dnsResp[pos++] = 0x0e; dnsResp[pos++] = 0x10;
+        dnsResp[pos++] = 0; dnsResp[pos++] = 4;
+        dnsResp[pos++] = (byte) 93; dnsResp[pos++] = (byte) 184;
+        dnsResp[pos++] = (byte) 216; dnsResp[pos++] = 34;
+        AuditChecks.DnsResult parsedDns = AuditChecks.parseDnsResponse(dnsResp, pos);
+        check(parsedDns.answered && parsedDns.rcode == 0
+                && parsedDns.addresses.contains("93.184.216.34"), "dns response parsed");
+        check(!AuditChecks.parseDnsResponse(new byte[4], 4).answered, "short dns rejected");
+        java.util.Map<String, String> hdrs = AuditChecks.parseHttpHeaders(
+                "HTTP/1.0 200 OK\r\nServer: RouterOS\r\nX-Content-Type-Options: nosniff\r\n\r\n");
+        check("RouterOS".equals(hdrs.get("server")), "http server header parsed");
+        check(AuditChecks.missingSecurityHeaders(hdrs).size() == 2, "missing headers counted");
+        check(AuditChecks.weakTlsProtocol("TLSv1.0"), "tls1.0 weak");
+        check(!AuditChecks.weakTlsProtocol("TLSv1.3"), "tls1.3 ok");
+        FindingEngine.Finding confFinding = new FindingEngine.Finding(
+                FindingEngine.Severity.LOW, "أ", "A", "ev", "ر", "R", "ref")
+                .withConfidenceImpact("عالية", "High", "أثر", "Impact");
+        check(confFinding.confidence(false).equals("High")
+                && confFinding.impact(true).equals("أثر"), "confidence and impact stored");
+
+
+        check(FindingEngine.postureScore(new int[]{0, 0, 0, 0}) == 100, "posture clean 100");
+        check(FindingEngine.postureScore(new int[]{1, 1, 1, 1}) == 57, "posture weights");
+        check(FindingEngine.postureScore(new int[]{9, 9, 9, 9}) == 0, "posture floor 0");
+        check(FindingEngine.postureGrade(95).equals("A")
+                && FindingEngine.postureGrade(57).equals("C")
+                && FindingEngine.postureGrade(10).equals("F"), "posture grades");
+        String reconJson = NetworkRecon.toJson(recon,
+                java.util.Collections.<FindingEngine.Finding>emptyList(),
+                "2026-12-17T21:40:00", true);
+        check(reconJson.contains("\"subnet\": \"[hidden]\"")
+                && reconJson.contains("\"hosts\"")
+                && reconJson.contains("\"findings\""), "recon json redacted export");
+
+
+        check(NetworkRecon.classifyIpv6("fe80::1%wlan0").equals("LINK_LOCAL"), "ipv6 link local");
+        check(NetworkRecon.classifyIpv6("fd12:3456::1").equals("ULA"), "ipv6 ula");
+        check(NetworkRecon.classifyIpv6("2001:db8::1").equals("GLOBAL"), "ipv6 global");
+        check(NetworkRecon.classifyIpv6("::1").equals("LOOPBACK"), "ipv6 loopback");
+        check(NetworkRecon.classifyIpv6("192.168.1.1").equals("INVALID"), "ipv4 not ipv6");
+        check(NetworkRecon.hasGlobalIpv6(java.util.Arrays.asList("fe80::1", "2606:4700::1")),
+                "global ipv6 detected");
+        check(!NetworkRecon.hasGlobalIpv6(java.util.Collections.singletonList("fe80::1")),
+                "no global ipv6");
+
+
+        // KnowledgeBase: KEV truth, search, NIST checks, registry
+        check(KnowledgeBase.isKev("CVE-2017-0144"), "eternalblue in KEV");
+        check(KnowledgeBase.isKev("CVE-2019-0708"), "bluekeep in KEV");
+        check(!KnowledgeBase.isKev("CVE-2020-12695"), "callstranger not in KEV");
+        check(!KnowledgeBase.isKev("CVE-2017-13077"), "krack not in KEV");
+        check(KnowledgeBase.kevEntry("CVE-2017-0144").ransomware.equals("Known"),
+                "kev ransomware fact");
+        check(KnowledgeBase.SOURCES.length == 8, "eight authoritative sources");
+        check(!KnowledgeBase.search("WPS").isEmpty(), "knowledge search WPS");
+        check(!KnowledgeBase.search("T1046").isEmpty(), "knowledge search MITRE");
+        check(!KnowledgeBase.search("CVE-2019-0708").isEmpty(), "knowledge search KEV cve");
+        check(KnowledgeBase.search("zzz-no-such-term").isEmpty(), "knowledge search empty");
+        KnowledgeBase.CheckContext ctx = new KnowledgeBase.CheckContext();
+        ctx.scanRun = true; ctx.connectedSecurity = "WPA3"; ctx.wpsAdvertised = true;
+        ctx.reconRun = true; ctx.upnpAnswered = true; ctx.httpAdminOpen = true;
+        java.util.List<KnowledgeBase.CheckResult> nist = KnowledgeBase.nistChecks(ctx);
+        check(nist.size() == 6, "six NIST checks");
+        check(nist.get(0).status.equals("PASS"), "NIST crypto pass");
+        check(nist.get(1).status.equals("FAIL"), "NIST WPS fail");
+        check(nist.get(3).status.equals("FAIL"), "NIST UPnP fail");
+        KnowledgeBase.CheckContext emptyCtx = new KnowledgeBase.CheckContext();
+        check(KnowledgeBase.nistChecks(emptyCtx).get(0).status.equals("UNKNOWN"),
+                "NIST unknown without evidence");
+        FindingEngine.Finding kevFinding = new FindingEngine.Finding(
+                FindingEngine.Severity.MEDIUM, "أ", "SMB", "ev", "ر", "R",
+                "CVE-2017-0144 (EternalBlue class)");
+        KnowledgeBase.annotate(java.util.Collections.singletonList(kevFinding));
+        check(kevFinding.kevKnownExploited, "KEV annotation applied");
+
+
+        // ThreatIntel active tools
+        FindingEngine.Finding telnetFinding = new FindingEngine.Finding(
+                FindingEngine.Severity.HIGH, "أ", "Telnet open (cleartext)", "192.168.1.1:23",
+                "ر", "Disable", "No single CVE");
+        FindingEngine.Finding smbFinding = new FindingEngine.Finding(
+                FindingEngine.Severity.MEDIUM, "أ", "SMB/NetBIOS file sharing open", "192.168.1.5:445",
+                "ر", "Disable SMBv1", "CVE-2017-0144 (EternalBlue class)");
+        KnowledgeBase.annotate(java.util.Arrays.asList(telnetFinding, smbFinding));
+        java.util.List<ThreatIntel.Exposure> exposures = ThreatIntel.mitreExposure(
+                java.util.Arrays.asList(telnetFinding, smbFinding), null);
+        boolean hasT1040 = false, hasT1021 = false, hasT1190 = false;
+        for (ThreatIntel.Exposure e : exposures) {
+            if (e.techniqueId.equals("T1040")) hasT1040 = true;
+            if (e.techniqueId.equals("T1021")) hasT1021 = true;
+            if (e.techniqueId.equals("T1190")) hasT1190 = true;
+        }
+        check(hasT1040 && hasT1021 && hasT1190, "MITRE exposure mapping");
+        check(ThreatIntel.mitreExposure(
+                java.util.Collections.<FindingEngine.Finding>emptyList(), null).isEmpty(),
+                "MITRE no evidence no exposure");
+        ThreatIntel.AppFacts appFacts = new ThreatIntel.AppFacts();
+        appFacts.permissionCount = 6; appFacts.hasInternetPermission = true;
+        java.util.List<ThreatIntel.SelfCheck> owasp = ThreatIntel.owaspSelfCheck(appFacts);
+        check(owasp.size() == 5 && owasp.get(0).status.equals("PASS"), "OWASP self-check pass");
+        appFacts.backupAllowed = true;
+        check(ThreatIntel.owaspSelfCheck(appFacts).get(0).status.equals("FAIL"),
+                "OWASP backup fail detected");
+        ThreatIntel.DeviceFacts deviceFacts = new ThreatIntel.DeviceFacts();
+        deviceFacts.wifiEnabled = true; deviceFacts.sdkInt = 34;
+        java.util.List<ThreatIntel.SelfCheck> androidChecks =
+                ThreatIntel.androidCapabilityCheck(deviceFacts);
+        check(androidChecks.get(0).status.equals("PASS")
+                && androidChecks.get(1).status.equals("FAIL"),
+                "Android capability validation");
+
+
+        // Allowlist, audit log, CVSS
+        java.util.Set<String> allow = NetworkRecon.parseAllowlist(
+                "192.168.1.1, 8.8.8.8 10.0.0.5; garbage 999.1.1.1");
+        check(allow.size() == 2 && allow.contains("192.168.1.1")
+                && !allow.contains("8.8.8.8"), "allowlist private only");
+        check(NetworkRecon.parseAllowlist("").isEmpty(), "allowlist empty");
+        check(NetworkRecon.auditLine("2026-12-17 22:00:00", "recon-start", "LAN")
+                .contains("recon-start"), "audit line format");
+        check(KnowledgeBase.kevEntry("CVE-2021-44228").cvssScore == 10.0,
+                "log4shell CVSS 10");
+        check(KnowledgeBase.kevEntry("CVE-2017-0144").cvssScore == 8.8,
+                "eternalblue CVSS 8.8");
+        boolean allCvss = true;
+        for (KnowledgeBase.KevEntry kev : KnowledgeBase.KEV) {
+            if (kev.cvssScore <= 0 || kev.cvssSeverity.isEmpty()) allCvss = false;
+        }
+        check(allCvss, "every KEV entry has CVSS");
+
+
+        // AdminTools
+        byte[] mac = AdminTools.parseMac("AA:BB:CC:DD:EE:FF");
+        check(mac != null && mac.length == 6 && (mac[0] & 0xFF) == 0xAA, "MAC parse");
+        check(AdminTools.parseMac("not-a-mac") == null, "MAC invalid rejected");
+        byte[] packet = AdminTools.magicPacket(mac);
+        check(packet != null && packet.length == 102
+                && packet[0] == (byte) 0xFF && packet[6] == mac[0]
+                && packet[96] == mac[0], "WoL magic packet");
+        check(AdminTools.isPrivateTarget("192.168.1.1")
+                && !AdminTools.isPrivateTarget("8.8.8.8"), "private target gate");
+        check(AdminTools.parsePortList("80,443,8000-8002").size() == 5, "port list ranges");
+        check(AdminTools.parsePortList("99999,abc").isEmpty(), "port list invalid");
+        Double pingMs = AdminTools.parsePingTimeMs(
+                "64 bytes from 192.168.1.1: icmp_seq=1 ttl=64 time=2.34 ms");
+        check(pingMs != null && Math.abs(pingMs - 2.34) < 0.001, "ping time parse");
+        AdminTools.PingResult pr = new AdminTools.PingResult();
+        pr.sent = 4; pr.timesMs.addAll(java.util.Arrays.asList(10.0, 12.0, 11.0));
+        check(pr.lossPercent() == 25 && pr.jitterMs() > 0, "ping stats");
+        check(AdminTools.isValidHostname("example.com")
+                && !AdminTools.isValidHostname("bad host!"), "hostname validation");
+        check(AdminTools.ping("8.8.8.8", 1).error.equals("private-target-only"),
+                "ping public refused");
+
+        // Named professional screens (Master Order 4.0)
+        check(ScreenDirectory.SCREENS.size() == 14, "14 named screens");
+        java.util.Set<String> screenIds = new java.util.HashSet<>();
+        boolean screensValid = true;
+        for (ScreenDirectory.Screen sc : ScreenDirectory.SCREENS) {
+            if (!screenIds.add(sc.id) || sc.tab < 0 || sc.tab > 4
+                    || sc.anchor.isEmpty() || sc.english.isEmpty() || sc.arabic.isEmpty())
+                screensValid = false;
+        }
+        check(screensValid, "screen ids unique, tabs/anchors valid");
+        check(ScreenDirectory.byId("dashboard") != null
+                && ScreenDirectory.byId("tls-analyzer").tab == 1
+                && ScreenDirectory.byId("settings").tab == 4
+                && ScreenDirectory.byId("nope") == null, "screen lookup");
+        check(ScreenDirectory.byId("authorized-testing").title(true).length() > 0
+                && ScreenDirectory.byId("authorized-testing").title(false)
+                        .equals("Authorized Testing"), "screen bilingual titles");
+
+        // Pentest workflow + attack-surface ranking (v4.1.0)
+        PentestWorkflow.Engagement eng = new PentestWorkflow.Engagement();
+        check(!PentestWorkflow.advance(eng) && eng.phase == PentestWorkflow.Phase.SCOPE,
+                "workflow blocked without scope");
+        eng.scopeDefined = true; eng.scopeNote = "home LAN";
+        check(PentestWorkflow.advance(eng)
+                && eng.phase == PentestWorkflow.Phase.AUTHORIZATION, "scope gate advances");
+        check(!PentestWorkflow.advance(eng), "authorization gate blocks active phases");
+        eng.authorized = true; eng.reconDone = true; eng.enumerationDone = true;
+        eng.assessmentDone = true; eng.validationDone = true; eng.riskDone = true;
+        eng.remediationDone = true; eng.retestDone = true;
+        int steps = 0;
+        while (PentestWorkflow.advance(eng) && steps < 20) steps++;
+        check(eng.phase == PentestWorkflow.Phase.REPORT
+                && PentestWorkflow.progressPercent(eng) == 100, "workflow reaches report");
+        PentestWorkflow.Engagement tampered = PentestWorkflow.Engagement.decode("RECON|0|0|1|0|0|0|0|0|0|");
+        check(!PentestWorkflow.advance(tampered)
+                && tampered.phase == PentestWorkflow.Phase.SCOPE, "tampered active state reset to scope");
+        PentestWorkflow.Engagement round = PentestWorkflow.Engagement.decode(eng.encode());
+        check(round.phase == eng.phase && round.authorized && round.scopeNote.equals("home LAN"),
+                "engagement encode/decode round-trip");
+        java.util.List<AdvancedAudit.NetworkInfo> rankNets = java.util.Arrays.asList(
+                new AdvancedAudit.NetworkInfo("OpenNet", "AA:AA:AA:00:00:11", "X", "Open", 5, "2.4 GHz", 6, 2437, -40),
+                new AdvancedAudit.NetworkInfo("SafeNet", "BB:BB:BB:00:00:12", "Y", "WPA3", 96, "5 GHz", 36, 5180, -45));
+        java.util.List<FindingEngine.Finding> rankFindings = FindingEngine.analyze(rankNets,
+                java.util.Arrays.asList("[ESS]", "[WPA3-SAE-CCMP][ESS]"));
+        java.util.List<PentestWorkflow.Ranked> ranked = PentestWorkflow.rankAttackSurface(rankFindings);
+        check(!ranked.isEmpty() && ranked.get(0).score >= ranked.get(ranked.size() - 1).score
+                && ranked.get(0).finding.severity == FindingEngine.Severity.CRITICAL,
+                "attack surface ranked critical first");
+        check(ranked.get(0).confirmation == PentestWorkflow.Confirmation.CONFIRMED_CONFIG,
+                "observed open network is confirmed configuration");
+        check(PentestWorkflow.safeValidationPlan(ranked.get(0).finding, false)
+                .contains("isolated authorized lab"), "safe validation lab-only PoC");
+        check(PentestWorkflow.reportSection(eng, ranked, false)
+                .contains("not a device proven exploitable"), "workflow report honesty note");
+        check(PentestWorkflow.rankAttackSurface(null).isEmpty(), "ranking null-safe");
+
+
+        // Wireless protocol intelligence (v4.2.0)
+        java.util.List<WirelessIntel.Bss> wl = java.util.Arrays.asList(
+                new WirelessIntel.Bss("Home", "AA:BB:CC:00:00:01", "[WPA2-PSK-CCMP][WPA3-SAE-CCMP][MFPC][ESS]", 5180, -50, 80),
+                new WirelessIntel.Bss("Home", "11:22:33:00:00:02", "[ESS]", 2437, -30, 20),
+                new WirelessIntel.Bss("Cafe", "DD:EE:FF:00:00:03", "[WPA3-SAE-CCMP][MFPR][ESS]", 5955, -60, 20),
+                new WirelessIntel.Bss("Busy", "DD:EE:FF:00:00:04", "[WPA2-PSK-CCMP][ESS]", 5180, -40, 20));
+        WirelessIntel.Summary ws = WirelessIntel.summarize(wl);
+        check(ws.total == 4 && ws.band24 == 1 && ws.band5 == 2 && ws.band6 == 1, "wireless band summary");
+        check(ws.transition == 1 && ws.wpa3Only == 1, "transition vs WPA3-only counted");
+        check(ws.pmfRequired == 1 && ws.pmfCapable == 1, "PMF states counted");
+        java.util.List<WirelessIntel.RogueSignal> rogue = WirelessIntel.rogueSignals(wl);
+        check(rogue.size() == 1 && rogue.get(0).suspicious() && rogue.get(0).signals.size() >= 3,
+                "multi-signal rogue suspicion (open clone + spread + OUI + stronger twin)");
+        java.util.List<WirelessIntel.Bss> legit = java.util.Arrays.asList(
+                new WirelessIntel.Bss("Mesh", "AA:BB:CC:00:00:01", "[WPA3-SAE-CCMP][ESS]", 5180, -50, 80),
+                new WirelessIntel.Bss("Mesh", "AA:BB:CC:00:00:02", "[WPA3-SAE-CCMP][ESS]", 2437, -55, 20));
+        check(WirelessIntel.rogueSignals(legit).isEmpty(), "legit same-vendor mesh not flagged");
+        String wbase = WirelessIntel.encodeBaseline(legit);
+        java.util.List<WirelessIntel.Bss> downgraded = java.util.Arrays.asList(
+                new WirelessIntel.Bss("Mesh", "AA:BB:CC:00:00:01", "[WPA2-PSK-CCMP][ESS]", 5220, -50, 80),
+                new WirelessIntel.Bss("Mesh", "AA:BB:CC:00:00:02", "[WPA3-SAE-CCMP][ESS]", 2437, -55, 20));
+        java.util.List<WirelessIntel.Change> changes = WirelessIntel.configChanges(wbase, downgraded);
+        check(changes.size() == 2 && changes.get(0).downgrade, "config change + downgrade detected");
+        check(WirelessIntel.configChanges(wbase, legit).isEmpty(), "no change vs identical baseline");
+        check(WirelessIntel.bestChannel5(wl) != 36, "5 GHz recommendation avoids busy ch36");
+        check(WirelessIntel.bestChannel5(legit.subList(1, 2)) == -1, "no 5 GHz AP -> no recommendation");
+        check(WirelessIntel.reportSection(wl, changes, false).contains("not proof"),
+                "wireless report honesty label");
+        check(WirelessIntel.summarize(null).total == 0
+                && WirelessIntel.rogueSignals(null).isEmpty(), "wireless null-safe");
+
+        System.out.println("ALL " + passed + " TESTS PASSED");
+    }
+}

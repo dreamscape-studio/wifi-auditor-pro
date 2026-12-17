@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WiFi Auditor Pro</string>
+    <string name="shortcut_scan">Scan</string>
+    <string name="shortcut_scan_long">Scan nearby Wi-Fi</string>
+    <string name="shortcut_analyze">Analyze</string>
+    <string name="shortcut_analyze_long">Analyze Wi-Fi security</string>
+    <string name="tile_label">Wi-Fi Audit</string>
+</resources>

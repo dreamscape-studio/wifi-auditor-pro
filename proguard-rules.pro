@@ -1,0 +1,3 @@
+-keep class com.dreamscape.wifiauditor.** { *; }
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-dontwarn com.google.zxing.**

@@ -1,0 +1,127 @@
+# WiFi Auditor Pro — Acceptance Report
+
+Date: 2026-12-17. Version: 4.1.0 (versionCode 410).
+Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
+Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
+(729,007 bytes, SHA-256
+f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.1.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 152/152 core tests (11 new: workflow gates, tampered-state reset,
+  encode/decode, ranking order, confirmed-config labelling, safe-validation
+  and report honesty notes); release+debug signed v2/v3 same key,
+  zipalign verified. Release 242,795 bytes SHA-256 39b25bf03dfa03c601044474a2256695d467882eaa0b39223f393b6ceb35086f;
+  debug 238,699 bytes SHA-256 85f2cb7678ab44d63d02de3d5954106524c483d613949359cbf1c64c248e89ff.
+- FAILED: none.
+- NOT RUN: real-phone test of the workflow card / ranking on a live scan.
+
+## Implemented (with source files)
+
+- Wireless intelligence: scan, SSID/BSSID, 2.4/5/6 GHz band/channel,
+  congestion/overlap, Open/WEP/WPA/WPA2/WPA3-SAE/OWE/transition
+  classification, weak-config findings, snapshots/diff, similar-SSID
+  anomaly warnings labelled as indicators.
+  (`AuditEngine.java`, `CapabilityIntel.java`, `AdvancedAudit.java`)
+- Local network discovery, authorized scope only: interface/subnet/gateway/
+  DNS, rate-limited host discovery, IP, MAC only when genuinely readable,
+  vendor/OUI from local database, new/missing device tracking, topology map.
+  IPv4 scanning; IPv6 addresses displayed when Android exposes them, IPv6
+  scanning not implemented (not testable here).
+  (`NetworkRecon.java`, `TopologyView.java`, `VendorDb.java`)
+- Port/service assessment: TCP connect scanning, Quick (11) / Standard (29)
+  / Extended (53) port lists, 300 ms connect timeout, concurrency cap 48,
+  cancellation, greeting-banner collection with confirmed vs port-guessed
+  identification, timestamped evidence in reports.
+  (`NetworkRecon.java`)
+- Router/network audit: exposed admin services, DNS resolver behavior
+  (one user-initiated A query to the configured resolver), UPnP/SSDP,
+  TLS certificate/protocol facts, HTTP security headers, WPS posture from
+  passive data only. Findings carry evidence, confidence, severity, impact,
+  remediation. (`AuditChecks.java`, `FindingEngine.java`)
+- Vulnerability intelligence: vulnerability-class CVE references with
+  uncertainty stated; no device is claimed vulnerable from an open port or
+  guessed banner; CVSS not bundled without source/version.
+  (`docs/CVE-METADATA.md`)
+- Authorized testing center: in-app authorization confirmation, visible
+  scope summary (connected subnet, port list, timeouts), RFC1918-only with
+  oversized/public ranges refused, audit entries in scan history, retest
+  before/after comparison. Prohibited features from the master prompt
+  (password cracking, credential attacks, WPS PIN, handshake/PMKID capture,
+  deauthentication, rogue AP, exploit delivery, malware, stealth,
+  persistence, lateral movement) are not implemented.
+- App experience: dashboard/score, wireless analyzer, findings, topology,
+  history, reports, settings; Arabic RTL + English, dark/light, charts.
+  (`MainActivity.java`, `ChartView.java`)
+- Privacy/permissions: local analysis, no automatic upload, no password
+  storage, each permission explained. (`docs/PERMISSIONS-PRIVACY.md`)
+- Reporting: scope, timestamp, observations, open ports, verified vs
+  guessed services, findings with evidence/confidence/impact/remediation,
+  limitations; text/PDF/HTML/JSON/CSV exports, redacted option.
+
+## Tests run (exact results)
+
+- Core unit tests: **141/141 PASSED** (`src/test/.../CoreTest.java`, run by
+  `build.sh` before packaging). Covers security classification incl. RSN
+  edge cases, 6 GHz boundaries, CSV/JSON hardening, findings/baseline,
+  private-subnet limits, banner sanitize/confirm, port profiles, device
+  diff, DNS packet build/parse, HTTP header parse, TLS protocol check,
+  confidence/impact.
+- APK signature: v2 and v3 verified; signer certificate SHA-256
+  9a32b066677165254faa7c875596e486d0299032f851883c6f4ea2cd177ccca0
+  (same key as previous releases, installs over them).
+- zipalign: verified.
+- Mocked vs real: unit tests use synthetic packets/banners. **NOT RUN:**
+  real-phone test of reconnaissance, banner collection, DNS/HTTP/TLS checks
+  and topology against a live home network; no emulator/device validation
+  is claimed.
+
+## Not implemented and why
+
+- IPv6 active scanning: not implemented; could not be tested correctly in
+  this environment. IPv6 addresses are displayed only.
+- Online CVE database updates: not implemented; class references are
+  bundled with the policy in `docs/CVE-METADATA.md`. Any future update must
+  be user-initiated with source/licence/version recorded.
+- Segmentation/isolation active checks: not implemented; they need a
+  controlled multi-SSID lab to avoid disrupting devices.
+- Debug APK: produced since 4.0.0 (`WiFiAuditorPro-4.0.0-debug.apk`,
+  debuggable verified in the manifest, standard debug key; does not
+  install over release). Release signing key stays outside the project
+  and is never shipped. Dependency/license inventory:
+  `docs/DEPENDENCIES.md`.
+- Prohibited offensive features: not implemented by design (see above).
+
+## Android/device limitations
+
+- Scan throttling and cached results; location permission + services
+  required for scan results on Android 10+.
+- Other devices' MAC addresses usually unavailable on modern Android.
+- No monitor mode, packet injection, or root features.
+- Hosts that ignore TCP connects on discovery ports may be missed; absence
+  of a response does not prove absence of a device.
+
+## Build status and artifacts
+
+- Release APK: `dist/WiFiAuditorPro-4.0.0.apk`, 238,699 bytes,
+  SHA-256 15f71b198c9ffeaf3a17e1fa75f70ebf336e5c76735fb0232bac6007729b3c9d.
+- Debug APK: `dist/WiFiAuditorPro-4.0.0-debug.apk`, 234,603 bytes,
+  SHA-256 226264e161d3a3c2cb2c48202ccb038be21b77733c1f280b89bdc585f561fa2d (debuggable, debug key).
+- Named screens: 14-screen bilingual hub (Master Order 4.0 section I),
+  each screen opens its real section via tab + scroll anchor
+  (`ScreenDirectory.java`); covered by 4 new core tests.
+- Source ZIP: `dist/WiFiAuditorPro-4.0.0-source.zip` (hash in delivery
+  message, computed after final packaging).
+- v3.4.0 posture dashboard + recon JSON; v3.5.0 IPv6 + accessibility;
+  v3.6.0 authoritative knowledge integration (docs/KNOWLEDGE-SOURCES.md); development
+  continues in verified stages every hour.
+- Build: `./build.sh` (JDK 17, Android SDK platform 34 / build-tools
+  34.0.0, R8, ZXing Core 3.5.3 Apache-2.0 pinned by checksum in `libs/`).
+
+## Known defects and next steps
+
+- Recon/banner/router checks await Nero's real-phone test on his network;
+  fix any screen/button he reports.
+- Arabic/English only; more languages and professional publishing prep were
+  offered earlier and remain Nero's undecided choice.
+- Daily improvement job continues: one verified defensive improvement per
+  run, silent on no-news days.
