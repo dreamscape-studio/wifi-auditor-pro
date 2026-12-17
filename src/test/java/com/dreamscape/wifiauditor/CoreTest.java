@@ -417,6 +417,80 @@ System.out.println("PASS " + name);
         check(WirelessIntel.summarize(null).total == 0
                 && WirelessIntel.rogueSignals(null).isEmpty(), "wireless null-safe");
 
+
+        // Active-testing depth (v4.3.0): exposure, segmentation, DNS indicators
+        java.util.List<ActiveTestingIntel.HostExposure> ah = java.util.Arrays.asList(
+                new ActiveTestingIntel.HostExposure("192.168.1.1", true, false,
+                        java.util.Arrays.asList(80, 443, 53)),
+                new ActiveTestingIntel.HostExposure("192.168.1.10", false, false,
+                        java.util.Arrays.asList(445, 3306)),
+                new ActiveTestingIntel.HostExposure("192.168.1.20", false, false,
+                        java.util.Arrays.asList(554, 1883)),
+                new ActiveTestingIntel.HostExposure("192.168.1.30", false, true,
+                        java.util.Arrays.asList(22)));
+        java.util.List<ActiveTestingIntel.Exposure> rankedExp =
+                ActiveTestingIntel.rankExposure(ah);
+        check(rankedExp.size() == 3, "exposure ranking excludes self");
+        check(rankedExp.get(0).ip.equals("192.168.1.10")
+                && rankedExp.get(0).score == 40, "SMB+MySQL exposure score 40");
+        check(ActiveTestingIntel.exposureOf(ah.get(0)).cleartextManagement,
+                "gateway HTTP admin is cleartext management");
+        check(ActiveTestingIntel.categoryOf(23) == ActiveTestingIntel.Category.MANAGEMENT
+                && ActiveTestingIntel.categoryOf(27017) == ActiveTestingIntel.Category.DATABASE
+                && ActiveTestingIntel.categoryOf(554) == ActiveTestingIntel.Category.IOT_MEDIA,
+                "port categories");
+        check(ActiveTestingIntel.exposureOf(new ActiveTestingIntel.HostExposure(
+                "192.168.1.99", false, false, java.util.Collections.emptyList())).level
+                .equals("NONE"), "no open ports -> NONE exposure");
+        ActiveTestingIntel.Segmentation seg = ActiveTestingIntel.assessSegmentation(ah);
+        check(seg.flatNetwork && seg.subnet24Count == 1, "flat network detected");
+        check(seg.sensitiveWithIot, "sensitive host shares subnet with IoT");
+        check(seg.gatewayCleartextAdmin, "gateway cleartext admin flagged");
+        java.util.List<ActiveTestingIntel.HostExposure> segmented = java.util.Arrays.asList(
+                new ActiveTestingIntel.HostExposure("192.168.1.10", false, false,
+                        java.util.Arrays.asList(445)),
+                new ActiveTestingIntel.HostExposure("192.168.2.20", false, false,
+                        java.util.Arrays.asList(554)));
+        ActiveTestingIntel.Segmentation seg2 =
+                ActiveTestingIntel.assessSegmentation(segmented);
+        check(!seg2.flatNetwork && !seg2.sensitiveWithIot && seg2.subnet24Count == 2,
+                "separate subnets not flagged flat/sensitive-with-IoT");
+        ActiveTestingIntel.DnsAssessment dnsOk = ActiveTestingIntel.assessDns(
+                java.util.Arrays.asList(
+                        new ActiveTestingIntel.DnsObservation("192.168.1.1", "example.com",
+                                true, 0, true, java.util.Arrays.asList("93.184.216.34"), false),
+                        new ActiveTestingIntel.DnsObservation("192.168.1.1",
+                                "nonexistent.example.com", true, 3, true,
+                                java.util.Collections.emptyList(), true)));
+        check(dnsOk.consistent && dnsOk.indicators.contains("nxdomain-correct"),
+                "clean DNS consistent + NXDOMAIN correct");
+        ActiveTestingIntel.DnsAssessment dnsBad = ActiveTestingIntel.assessDns(
+                java.util.Arrays.asList(
+                        new ActiveTestingIntel.DnsObservation("192.168.1.1", "example.com",
+                                true, 0, true, java.util.Arrays.asList("192.168.1.1"), false),
+                        new ActiveTestingIntel.DnsObservation("192.168.1.1",
+                                "nonexistent.example.com", true, 0, true,
+                                java.util.Arrays.asList("203.0.113.9"), true)));
+        check(!dnsBad.consistent
+                && dnsBad.indicators.contains("private-answer-for-public-name")
+                && dnsBad.indicators.contains("nxdomain-hijack-indicator"),
+                "private answer + NXDOMAIN hijack indicators");
+        ActiveTestingIntel.DnsAssessment dnsDisagree = ActiveTestingIntel.assessDns(
+                java.util.Arrays.asList(
+                        new ActiveTestingIntel.DnsObservation("192.168.1.1", "example.com",
+                                true, 0, true, java.util.Arrays.asList("93.184.216.34"), false),
+                        new ActiveTestingIntel.DnsObservation("192.168.1.2", "example.com",
+                                true, 0, true, java.util.Arrays.asList("203.0.113.9"), false)));
+        check(dnsDisagree.indicators.contains("resolver-disagreement"),
+                "resolver disagreement indicator");
+        check(ActiveTestingIntel.reportSection(ah, null, false)
+                .contains("does not prove Internet exposure"),
+                "active-testing report honesty limits");
+        check(ActiveTestingIntel.rankExposure(null).isEmpty()
+                && ActiveTestingIntel.assessDns(null).observations == 0
+                && ActiveTestingIntel.assessSegmentation(null).hostCount == 0,
+                "active-testing null-safe");
+
         System.out.println("ALL " + passed + " TESTS PASSED");
     }
 }

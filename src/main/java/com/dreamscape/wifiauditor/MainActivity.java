@@ -123,6 +123,7 @@ public class MainActivity extends Activity {
     private final List<ScanResult> results = new ArrayList<>();
     private NetworkRecon.Result reconResult;
     private AuditChecks.DnsResult dnsResult;
+    private AuditChecks.DnsResult dnsNxResult;
     private AuditChecks.HttpResult httpResult;
     private AuditChecks.TlsResult tlsResult;
     private String reconDeviceChanges = "";
@@ -1009,6 +1010,7 @@ public class MainActivity extends Activity {
         content.addView(tagged(adminToolsCard(), "admin-tools"));
         content.addView(tagged(connectionCard(), "connection"));
         content.addView(tagged(reconCard(), "recon"));
+        content.addView(tagged(activeTestingCard(), "active-testing"));
         if (results.isEmpty()) {
             content.addView(tagged(historyCard(), "history"));
             return;
@@ -1392,6 +1394,81 @@ public class MainActivity extends Activity {
             showTab(1);
         });
         c.addView(save);
+        return c;
+    }
+
+    private java.util.List<ActiveTestingIntel.HostExposure> activeHostExposures() {
+        java.util.List<ActiveTestingIntel.HostExposure> out = new ArrayList<>();
+        if (reconResult != null) {
+            for (NetworkRecon.Host h : reconResult.hosts) {
+                out.add(new ActiveTestingIntel.HostExposure(h.ip, h.gateway, h.self, h.openPorts));
+            }
+        }
+        return out;
+    }
+
+    private java.util.List<ActiveTestingIntel.DnsObservation> dnsObservations() {
+        java.util.List<ActiveTestingIntel.DnsObservation> out = new ArrayList<>();
+        if (dnsResult != null && !dnsResult.server.isEmpty()) {
+            out.add(new ActiveTestingIntel.DnsObservation(dnsResult.server, "example.com",
+                    dnsResult.answered, dnsResult.rcode, dnsResult.recursionAvailable,
+                    dnsResult.addresses, false));
+        }
+        if (dnsNxResult != null && !dnsNxResult.server.isEmpty()) {
+            out.add(new ActiveTestingIntel.DnsObservation(dnsNxResult.server,
+                    "nonexistent-wifi-auditor-check.example.com", dnsNxResult.answered,
+                    dnsNxResult.rcode, dnsNxResult.recursionAvailable,
+                    dnsNxResult.addresses, true));
+        }
+        return out;
+    }
+
+    /** Active-testing depth (v4.3.0): exposure ranking, segmentation, DNS indicators. */
+    private LinearLayout activeTestingCard() {
+        LinearLayout c = card();
+        c.addView(text(t("الاختبار النشط المعمق", "Active-testing depth"), 18, TEXT, true));
+        java.util.List<ActiveTestingIntel.HostExposure> hosts = activeHostExposures();
+        if (hosts.isEmpty()) {
+            c.addView(text(t("شغّل الاستطلاع المصرح به أولًا؛ التحليل يبنى على أجهزة مرصودة حقيقية فقط.",
+                    "Run the authorized reconnaissance first; analysis uses only really observed hosts."),
+                    13, MUTED, false));
+            return c;
+        }
+        for (ActiveTestingIntel.Exposure e : ActiveTestingIntel.rankExposure(hosts)) {
+            if (e.score == 0) continue;
+            c.addView(text(e.ip + (e.gateway ? t(" (البوابة)", " (gateway)") : "")
+                    + " — " + t("تعرض مرئي محليًا ", "LAN-visible exposure ") + e.score + "/100 "
+                    + e.level + " " + e.byCategory.keySet(),
+                    13, e.score >= 35 ? DANGER : e.score >= 15 ? WARN : TEXT, e.score >= 35));
+            if (e.cleartextManagement) {
+                c.addView(text(t("  إدارة بنص واضح (HTTP/Telnet/FTP) — عطّلها أو قيّدها.",
+                        "  Cleartext management (HTTP/Telnet/FTP) — disable or restrict it."),
+                        12, WARN, false));
+            }
+        }
+        ActiveTestingIntel.Segmentation seg = ActiveTestingIntel.assessSegmentation(hosts);
+        c.addView(text(t("التجزئة: ", "Segmentation: ") + seg.hostCount
+                + t(" جهاز في ", " hosts in ") + seg.subnet24Count + " /24"
+                + (seg.flatNetwork ? t(" — شبكة مسطحة واحدة؛ فعّل شبكة ضيوف/VLAN للأجهزة غير الموثوقة.",
+                        " — one flat network; enable a guest network/VLAN for untrusted devices.") : "")
+                + (seg.sensitiveWithIot
+                        ? t(" أجهزة ملفات/قواعد بيانات تشارك الشبكة مع IoT.", " File/database hosts share a subnet with IoT.") : ""),
+                13, seg.flatNetwork || seg.sensitiveWithIot ? WARN : GOOD, false));
+        ActiveTestingIntel.DnsAssessment dns = ActiveTestingIntel.assessDns(dnsObservations());
+        if (dns.observations == 0) {
+            c.addView(text(t("DNS: لا ملاحظات بعد.", "DNS: no observations yet."), 13, MUTED, false));
+        } else if (dns.consistent) {
+            c.addView(text(t("DNS: لا مؤشرات تلاعب في الملاحظات الحالية (شامل مسبار NXDOMAIN).",
+                    "DNS: no manipulation indicators in current observations (incl. NXDOMAIN probe)."),
+                    13, GOOD, false));
+        } else {
+            c.addView(text(t("مؤشرات DNS تحتاج تحققًا، ليست إثبات تلاعب: ",
+                    "DNS indicators to verify, not proof of manipulation: ") + dns.indicators,
+                    13, WARN, true));
+        }
+        c.addView(text(t("حدود: التعرض محلي فقط ولا يثبت الانكشاف على الإنترنت؛ العزل لا يُثبت من نقطة واحدة.",
+                "Limits: exposure is LAN-only and does not prove Internet exposure; isolation cannot be proven from one vantage point."),
+                12, MUTED, false));
         return c;
     }
 
@@ -2088,6 +2165,10 @@ public class MainActivity extends Activity {
                     }));
             // Router checks under the same authorization: DNS, HTTP headers, TLS.
             AuditChecks.DnsResult dns = AuditChecks.checkDns(dnsIp, "example.com");
+            // NXDOMAIN probe to the configured resolver only (same authorization):
+            // a name that cannot exist must return NXDOMAIN, not an address.
+            AuditChecks.DnsResult dnsNx = AuditChecks.checkDns(dnsIp,
+                    "nonexistent-wifi-auditor-check.example.com");
             AuditChecks.HttpResult http = null;
             AuditChecks.TlsResult tls = null;
             for (NetworkRecon.Host host : result.hosts) {
@@ -2098,10 +2179,12 @@ public class MainActivity extends Activity {
                 else if (host.openPorts.contains(8443)) tls = AuditChecks.checkTls(host.ip, 8443);
             }
             final AuditChecks.DnsResult dnsFinal = dns;
+            final AuditChecks.DnsResult dnsNxFinal = dnsNx;
             final AuditChecks.HttpResult httpFinal = http;
             final AuditChecks.TlsResult tlsFinal = tls;
             handler.post(() -> {
                 dnsResult = dnsFinal;
+                dnsNxResult = dnsNxFinal;
                 httpResult = httpFinal;
                 tlsResult = tlsFinal;
                 java.util.Set<String> previousKeys = new java.util.HashSet<>();
@@ -2875,6 +2958,8 @@ public class MainActivity extends Activity {
         if (reconResult != null) {
             b.append(NetworkRecon.reportSection(reconResult, arabic, redact));
             b.append(AuditChecks.reportSection(dnsResult, httpResult, tlsResult, arabic, redact));
+            b.append(ActiveTestingIntel.reportSection(activeHostExposures(),
+                    dnsObservations(), arabic));
             b.append(arabic
                     ? "\nحدود: تعريف الخدمة بالمنفذ تخمين ما لم يؤكده بانر؛ مراجع CVE لفئات معروفة ولا تؤكد قابلية جهاز للاستغلال؛ غياب الرد لا يثبت غياب الجهاز.\n"
                     : "\nLimitations: port-based service labels are guesses unless a banner confirms them; CVE references are vulnerability classes and do not confirm a device is exploitable; no answer does not prove a device is absent.\n");

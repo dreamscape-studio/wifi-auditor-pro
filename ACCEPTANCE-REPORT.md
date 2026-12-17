@@ -1,10 +1,32 @@
 # WiFi Auditor Pro — Acceptance Report
 
-Date: 2026-12-17. Version: 4.1.0 (versionCode 410).
+Date: 2026-12-17. Version: 4.3.0 (versionCode 430).
 Master prompt: `MASTER-PROMPT.md` (supplied by Nero 2026-12-17).
 Untouched pre-stage backup: `backups/source-3.2.0-untouched.zip`
 (729,007 bytes, SHA-256
 f679564ca2b67e1736462cd701394b4b79767733c82869d082db2856102d39e1).
+
+## v4.3.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 177/177 core tests (14 new: exposure ranking/score/categories/
+  cleartext/NONE, flat-network, sensitive-with-IoT, gateway cleartext,
+  segmented subnets not flagged, clean DNS + NXDOMAIN correct, private
+  answer + NXDOMAIN hijack indicators, resolver disagreement, report
+  honesty limits, null-safety); release+debug signed v2/v3 same key
+  (cert SHA-256 9a32b066...ca0), zipalign verified. Release 255,083 bytes
+  SHA-256 d1fa852540e8db301dc8e4665a397813523ad291c3526f1a3263bd23adce5a9b; debug 250,987 bytes SHA-256 893064bfa464c64301aeee62a4ad36cd4ef0f0d1ee3d520aa40ba858c132e8c3.
+- FAILED: none.
+- NOT RUN: real-phone test of the active-testing card / NXDOMAIN probe
+  on a live network.
+
+## v4.2.0 stage — PASSED / FAILED / NOT RUN
+- PASSED: 163/163 core tests (11 new: band/transition/PMF summary,
+  multi-signal rogue suspicion, legit mesh not flagged, config-change +
+  downgrade, identical-baseline no-change, 5 GHz recommendation, honesty
+  label, null-safety); release+debug signed v2/v3 same key, zipalign
+  verified. Release 250,987 bytes SHA-256 40727d067451a9205903a92f29aa8d5ef0f43723f95dd85a172b583a04e39b6e;
+  debug 242,795 bytes SHA-256 5146cac01b35f7dea1f8fb9d72c087f4387ed3c40c519861186fd0abfd1cf158.
+- FAILED: none.
+- NOT RUN: real-phone test of the wireless-intelligence card on a live scan.
 
 ## v4.1.0 stage — PASSED / FAILED / NOT RUN
 - PASSED: 152/152 core tests (11 new: workflow gates, tampered-state reset,

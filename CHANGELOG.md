@@ -5,6 +5,43 @@ keep developing, improving and fixing continuously. A daily improvement run
 reviews the app, ships one meaningful verified improvement or fix when ready,
 and stays silent when there is nothing real to deliver.
 
+## 4.3.0 — 2026-12-17
+- ACTIVE TESTING DEPTH (roadmap stage): LAN-visible firewall/service
+  exposure ranking per host (management/file-sharing/database/IoT-media/
+  web-admin categories, cleartext-management flag, gateway weighting;
+  explicitly LAN-only, never proof of Internet exposure), segmentation
+  assessment from one vantage point (flat-network, sensitive-hosts-with-IoT,
+  gateway cleartext admin; isolation cannot be proven from here), and DNS
+  manipulation indicators (private answer for a public name, NXDOMAIN
+  hijack via a nonexistent-name probe to the configured resolver only,
+  resolver disagreement) labelled verify-not-proof. Bilingual card in
+  Analyze tab + report section. `ActiveTestingIntel.java`.
+- Untouched 4.2.0 backup: `backups/source-4.2.0-untouched.zip`.
+- 177/177 core tests passed; release signed (v2/v3, same key) and
+  zipaligned. Release APK 255,083 bytes, SHA-256 d1fa852540e8db301dc8e4665a397813523ad291c3526f1a3263bd23adce5a9b.
+  Debug APK 250,987 bytes, SHA-256 893064bfa464c64301aeee62a4ad36cd4ef0f0d1ee3d520aa40ba858c132e8c3.
+  NOT RUN: real-phone test.
+
+## 4.2.0 — 2026-12-17
+- WIRELESS PROTOCOL INTELLIGENCE (roadmap stage 4): band-environment
+  summary (2.4/5/6 GHz), WPA2/WPA3 transition vs WPA3-only counts, PMF
+  state counts (required/capable/expected-with-WPA3/absent).
+- Multi-signal rogue-AP suspicion: same-SSID groups scored on independent
+  signals (open/WEP clone of secured SSID, security-score spread ≥40,
+  different vendor OUIs excluding locally-administered MACs, weaker twin
+  ≥15 dB stronger); "suspicious" needs ≥2 signals and is always labelled
+  possible/verify, never proof. Legit same-vendor mesh not flagged (test).
+- Configuration-change detection: save a wireless baseline (BSSID →
+  security/channel), later scans flag security downgrades and channel
+  changes for the same BSSID. 5 GHz least-loaded common non-DFS channel
+  recommendation with signal-weighted width overlap. Bilingual card in
+  Analyze tab + report section. `WirelessIntel.java`.
+- Untouched 4.1.0 backup: `backups/source-4.1.0-untouched.zip`.
+- 163/163 core tests passed; release signed (v2/v3, same key) and
+  zipaligned. Release APK 250,987 bytes, SHA-256 40727d067451a9205903a92f29aa8d5ef0f43723f95dd85a172b583a04e39b6e.
+  Debug APK 242,795 bytes, SHA-256 5146cac01b35f7dea1f8fb9d72c087f4387ed3c40c519861186fd0abfd1cf158.
+  NOT RUN: real-phone test.
+
 ## 4.1.0 — 2026-12-17
 - OFFENSIVE ENGINE workflow (roadmap stage 1): authorized pen-test state
   machine (scope→authorization→recon→enumeration→vuln assessment→safe
